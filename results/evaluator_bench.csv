@@ -1,0 +1,16 @@
+﻿evaluator,hands,run,total_ms,evals_per_sec,ns_per_eval,node,cpu
+naive-21,300000,1,5178.2,57935,17260.6,v24.15.0,Intel(R) Core(TM) i7-14700K
+naive-21,300000,2,6167.5,48642,20558.4,v24.15.0,Intel(R) Core(TM) i7-14700K
+naive-21,300000,3,6307.2,47564,21024.1,v24.15.0,Intel(R) Core(TM) i7-14700K
+naive-21,300000,4,6230.0,48154,20766.8,v24.15.0,Intel(R) Core(TM) i7-14700K
+naive-21,300000,5,6128.7,48950,20428.9,v24.15.0,Intel(R) Core(TM) i7-14700K
+combo21-fast5,300000,1,448.6,668804,1495.2,v24.15.0,Intel(R) Core(TM) i7-14700K
+combo21-fast5,300000,2,470.3,637862,1567.7,v24.15.0,Intel(R) Core(TM) i7-14700K
+combo21-fast5,300000,3,452.4,663071,1508.1,v24.15.0,Intel(R) Core(TM) i7-14700K
+combo21-fast5,300000,4,450.7,665663,1502.3,v24.15.0,Intel(R) Core(TM) i7-14700K
+combo21-fast5,300000,5,460.6,651373,1535.2,v24.15.0,Intel(R) Core(TM) i7-14700K
+bitmask-7,300000,1,39.5,7586831,131.8,v24.15.0,Intel(R) Core(TM) i7-14700K
+bitmask-7,300000,2,38.2,7856097,127.3,v24.15.0,Intel(R) Core(TM) i7-14700K
+bitmask-7,300000,3,34.9,8589368,116.4,v24.15.0,Intel(R) Core(TM) i7-14700K
+bitmask-7,300000,4,34.3,8744597,114.4,v24.15.0,Intel(R) Core(TM) i7-14700K
+bitmask-7,300000,5,37.3,8047599,124.3,v24.15.0,Intel(R) Core(TM) i7-14700K
