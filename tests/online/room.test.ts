@@ -102,7 +102,9 @@ describe('온라인 방 (2~10명)', () => {
     expect(room.join(late)).toBe(2);
     expect(late.last('room')?.status).toBe('playing');
     expect(late.last('room')?.seated).toEqual([true, true, false]);
-    expect(late.inbox.some((m) => m.type === 'events')).toBe(false); // 진행 중인 게임의 카드는 받지 않는다
+    // 관전: 진행 중인 게임을 받지만 모든 홀카드는 가려져 있다
+    expect(late.last('matchStart')?.spectator).toBe(true);
+    expect(late.events().filter((e) => e.t === 'hole').every((e) => e.t === 'hole' && e.card === HIDDEN_CARD)).toBe(true)
     // 한 명이 나가면 게임이 끝나고, 기다리던 사람은 대기방에 남는다
     room.leave(cs[1]!);
     expect(room.status).toBe('ended');
@@ -146,6 +148,8 @@ describe('온라인 방 (2~10명)', () => {
 
   it('핸드가 끝나면 카드를 받은 사람마다 자기 시점 기록, 손익 합은 0', () => {
     const { room, cs } = setup(5);
+    // p1만 자동 숨김을 끈다 → 져도 손이 공개된다
+    room.setPrefs(cs[1]!, false);
     playOut(room, cs);
     const recs = cs.map((c) => c.records()[0]!);
     expect(recs.every(Boolean)).toBe(true);
@@ -155,8 +159,9 @@ describe('온라인 방 (2~10명)', () => {
       expect(r.n).toBe(5);
       expect(r.names[0]).toBe(`p${s}`);
       expect(r.hole[0]).toHaveLength(2);
-      // 모두 체크/콜로 쇼다운까지 → 전원 공개
-      expect(r.hole.every((x) => x.length === 2)).toBe(true);
+      // 쇼다운: 이긴 사람·자동 숨김을 끈 사람(p1)·나 자신의 손만 보인다
+      const winners = new Set(h.result!.winners.map((w) => (w - s + 5) % 5));
+      r.hole.forEach((x, d) => expect(x.length === 2).toBe(d === 0 || winners.has(d) || (1 - s + 5) % 5 === d));
       expect(r.board).toHaveLength(5);
       expect(r.stacksStart).toEqual(rotateArr(h.stacksStart, s));
     });
@@ -215,6 +220,113 @@ describe('온라인 방 (2~10명)', () => {
     expect(b.last('room')?.you).toBe(0);
     room.setSettings(b, { showEquity: true, showCoach: false });
     expect(b.last('room')?.settings).toEqual({ showEquity: true, showCoach: false });
+  });
+});
+
+describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
+  it('끊겨도 60초 안에 같은 토큰으로 돌아오면 같은 자리와 카드로 이어진다', () => {
+    const { room, cs, clock } = setup(3);
+    const token = cs[1]!.last('joined')!.token;
+    const myCards = room.match!.hand!.hole[1]!.slice();
+    room.disconnect(cs[1]!);
+    expect(cs[0]!.last('room')?.connected).toEqual([true, false, true]);
+    clock.advance(30_000);
+    const back = fake('p1');
+    expect(room.resume(token, back)).toBe(true);
+    expect(back.last('matchStart')?.resumed).toBe(true);
+    const holes = back.events().filter((e) => e.t === 'hole' && e.seat === 0).map((e) => (e.t === 'hole' ? e.card : -2));
+    expect(holes).toEqual(myCards);
+    expect(cs[0]!.last('room')?.connected).toEqual([true, true, true]);
+    // 다시 끊기고 60초가 지나면 자리를 비운다
+    room.disconnect(back);
+    clock.advance(60_001);
+    expect(room.match!.left[1]).toBe(true);
+    expect(room.resume(token, fake('p1'))).toBe(false);
+  });
+
+  it('끊긴 사람의 차례는 시간 초과로 처리된다', () => {
+    const { room, cs, clock } = setup(3);
+    const s = room.match!.hand!.toAct!;
+    room.disconnect(cs[s]!);
+    clock.advance(30_000);
+    expect(room.match!.hand!.folded[s]).toBe(true);
+  });
+
+  it('채팅·반응: 모두에게, 받는 사람 시점의 좌석으로, 너무 빠른 연속은 무시', () => {
+    const { room, cs, clock } = setup(3);
+    room.chat(cs[1]!, '안녕');
+    expect(cs[0]!.last('chat')).toMatchObject({ from: 'p1', seat: 1, text: '안녕' });
+    expect(cs[2]!.last('chat')).toMatchObject({ from: 'p1', seat: 2 });
+    room.chat(cs[1]!, '도배');
+    expect(cs[0]!.inbox.filter((m) => m.type === 'chat')).toHaveLength(1);
+    clock.advance(1000);
+    room.react(cs[1]!, '🔥');
+    expect(cs[1]!.last('react')).toMatchObject({ seat: 0, emoji: '🔥' });
+  });
+
+  it('폴드로 이긴 사람은 카드를 보여줄 수 있고, 폴드한 사람은 못 보여준다', () => {
+    const { room, cs } = setup(3);
+    // 모두 폴드 → BB 승리
+    while (!room.match!.hand!.result) {
+      const t = room.match!.hand!.toAct!;
+      room.act(cs[t]!, { type: 'fold' });
+    }
+    const h = room.match!.hand!;
+    const winner = h.result!.winners[0]!;
+    const folder = [0, 1, 2].find((s) => h.folded[s])!;
+    room.show(cs[folder]!);
+    expect(cs[0]!.inbox.some((m) => m.type === 'shown')).toBe(false);
+    room.show(cs[winner]!);
+    expect(cs[0]!.last('shown')).toEqual({ type: 'shown', seat: toDisplay(winner, 0, 3), cards: h.hole[winner] });
+    // 두 번은 안 보낸다
+    room.show(cs[winner]!);
+    expect(cs[0]!.inbox.filter((m) => m.type === 'shown')).toHaveLength(1);
+  });
+
+  it('AI 봇: 방장만 넣고, 사람과 봇이 끝까지 게임을 마친다 (봇은 등수 훅에 안 들어간다)', () => {
+    const clock = fakeClock();
+    const room = new Room('B', SETTINGS, clock, () => 'bot-seed');
+    const me = fake('me');
+    room.join(me);
+    const other = fake('other');
+    room.join(other);
+    room.addBot(other, 'hard');
+    expect(other.last('error')?.message).toMatch(/방장만/);
+    room.addBot(me, 'easy');
+    room.addBot(me, 'hard');
+    expect(me.last('room')?.bots).toEqual([false, false, true, true]);
+    room.removeBot(me, 2);
+    room.addBot(me, 'normal');
+    let result: { order: string[]; n: number } | null = null;
+    room.hooks.matchEnded = (order, n) => (result = { order: order.map((c) => c.name), n });
+    let hands = 0;
+    room.hooks.handEnded = () => hands++;
+    room.start(me);
+    // 사람 둘은 체크/콜, 봇은 스스로 (가짜 시계로 시간을 보낸다)
+    for (let i = 0; i < 20_000 && room.status === 'playing'; i++) {
+      const h = room.match!.hand!;
+      if (!h.result && (h.toAct === 0 || h.toAct === 1)) {
+        const c = h.toAct === 0 ? me : other;
+        const v = c.view();
+        if (v?.legal) room.act(c, v.legal.canCheck ? { type: 'check' } : { type: 'call' });
+        else clock.advance(100);
+      } else clock.advance(500);
+    }
+    expect(room.status).toBe('ended');
+    expect(hands).toBeGreaterThan(0);
+    expect(result).not.toBeNull();
+    expect(result!.n).toBe(4);
+    expect(result!.order.every((x) => x === 'me' || x === 'other')).toBe(true);
+  });
+
+  it('봇만 남으면 방은 비었다', () => {
+    const room = new Room('E', SETTINGS, fakeClock());
+    const me = fake('me');
+    room.join(me);
+    room.addBot(me, 'easy');
+    expect(room.empty).toBe(false);
+    room.leave(me);
+    expect(room.empty).toBe(true);
   });
 });
 

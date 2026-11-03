@@ -1,5 +1,5 @@
 import type { Action } from '../src/engine/game';
-import type { ClientMessage, RoomSettings } from '../src/online/protocol';
+import { CHAT_MAX, type ClientMessage, REACTIONS, type RoomSettings } from '../src/online/protocol';
 
 // 외부 공개용 입력 검증 (D-035). 클라이언트가 보낸 JSON은 믿지 않는다 — 모양이 맞는 메시지만 통과시킨다.
 
@@ -55,6 +55,26 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   switch (m.type) {
     case 'rooms':
       return { type: 'rooms' };
+    case 'auth':
+      return typeof m.token === 'string' && /^[0-9a-f]{64}$/.test(m.token) ? { type: 'auth', token: m.token } : null;
+    case 'resume':
+      return typeof m.roomId === 'string' && /^[A-Za-z0-9]{5}$/.test(m.roomId) && typeof m.token === 'string' && /^[0-9a-f]{32}$/.test(m.token)
+        ? { type: 'resume', roomId: m.roomId.toUpperCase(), token: m.token }
+        : null;
+    case 'chat': {
+      const text = typeof m.text === 'string' ? m.text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, CHAT_MAX) : '';
+      return text ? { type: 'chat', text } : null;
+    }
+    case 'react':
+      return (REACTIONS as readonly unknown[]).includes(m.emoji) ? { type: 'react', emoji: m.emoji as (typeof REACTIONS)[number] } : null;
+    case 'prefs':
+      return typeof m.autoMuck === 'boolean' ? { type: 'prefs', autoMuck: m.autoMuck } : null;
+    case 'show':
+      return { type: 'show' };
+    case 'addBot':
+      return m.difficulty === 'easy' || m.difficulty === 'normal' || m.difficulty === 'hard' ? { type: 'addBot', difficulty: m.difficulty } : null;
+    case 'removeBot':
+      return typeof m.index === 'number' && Number.isInteger(m.index) && m.index >= 0 && m.index < 10 ? { type: 'removeBot', index: m.index } : null;
     case 'create': {
       const settings = parseSettings(m.settings);
       const password = parsePassword(m.password);

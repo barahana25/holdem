@@ -2,8 +2,11 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { handAchievements, matchAchievements } from '../src/online/achievements';
 import { ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
-import { type Client, Room } from './room';
+import { handleApi } from './api';
+import { type Client, Room, type RoomHooks } from './room';
+import { type PublicUser, Store } from './store';
 import { parseClientMessage } from './validate';
 
 // 온라인 방 서버 (D-034, D-037: 2~10명): 방 만들기/입장 + 엔진 실행. 사용: npm run dev:server (개발) / npm start (배포, dist도 같이 서빙)
@@ -29,10 +32,41 @@ const MIME: Record<string, string> = {
 };
 
 const rooms = new Map<string, Room>();
+/** 계정·전적·공유 저장소 (D-040). 파일 위치는 DATA_FILE로 바꿀 수 있다 */
+const store = new Store(process.env.DATA_FILE ?? join(process.cwd(), 'data', 'holdem.db'));
+
+/** 방의 핸드·매치 결과를 저장소에 반영하고 새 업적을 알린다 */
+const hooks: RoomHooks = {
+  handEnded(h, seats) {
+    seats.forEach((c, s) => {
+      if (!c?.userId || !h.inHand[s] || !h.result) return;
+      const won = (h.result.won[s] ?? 0) > 0;
+      store.recordHand(c.userId, won, h.result.deltas[s] ?? 0, h.result.won[s] ?? 0);
+      for (const key of handAchievements(h, s, store.stats(c.userId).hands)) if (store.grant(c.userId, key)) c.send({ type: 'achievement', key });
+    });
+  },
+  matchEnded(order, n, minRatio, winner) {
+    store.recordMatch(order.filter((c) => c.userId).map((c) => c.userId!));
+    for (const c of order) {
+      if (!c.userId) continue;
+      const keys = matchAchievements({ won: c === winner, n, minStackRatio: minRatio.get(c) ?? 1, totalMatches: store.stats(c.userId).matches });
+      for (const key of keys) if (store.grant(c.userId, key)) c.send({ type: 'achievement', key });
+    }
+  },
+};
 const newRoomId = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
 const http = createServer((req, res) => {
-  const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  if ((req.url ?? '').startsWith('/api/')) {
+    void handleApi(req, res, store);
+    return;
+  }
+  let url: string;
+  try {
+    url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  } catch {
+    url = '/';
+  }
   if (url === '/healthz') {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end(`ok rooms=${rooms.size}`);
@@ -78,6 +112,7 @@ function broadcastList(): void {
 wss.on('connection', (ws: WebSocket) => {
   let room: Room | null = null;
   let client: Client | null = null;
+  let user: PublicUser | null = null;
   let wantsList = false;
   let windowStart = Date.now();
   let count = 0;
@@ -90,15 +125,22 @@ wss.on('connection', (ws: WebSocket) => {
     client = c;
     lobby.delete(send);
   };
+  /** 방에 들어갈 때의 이름: 로그인했으면 계정 이름, 손님이 계정 이름을 쓰면 '(손님)'을 붙인다 */
+  const newClient = (name: string): Client => ({
+    name: user ? user.name : store.profile(name) ? `${name.slice(0, 12)}(손님)` : name,
+    send,
+    userId: user?.id ?? null,
+  });
+  const openRoom = (r: Room) => {
+    r.onChange = broadcastList;
+    r.onEmpty = () => {
+      rooms.delete(r.id);
+      broadcastList();
+    };
+    r.hooks = hooks;
+  };
   const leave = () => {
-    if (room && client) {
-      room.leave(client);
-      if (room.empty) {
-        room.dispose();
-        rooms.delete(room.id);
-        broadcastList();
-      }
-    }
+    if (room && client) room.leave(client);
     room = null;
     client = null;
     if (wantsList) {
@@ -121,6 +163,35 @@ wss.on('connection', (ws: WebSocket) => {
     const msg = parseClientMessage(String(raw));
     if (!msg) return send({ type: 'error', message: '잘못된 메시지' });
     switch (msg.type) {
+      case 'auth':
+        user = store.auth(msg.token);
+        send({ type: 'authed', user });
+        break;
+      case 'resume': {
+        const r = rooms.get(msg.roomId);
+        const c = newClient('');
+        if (!r || !r.resume(msg.token, c)) return send({ type: 'error', message: '이어갈 방이 없습니다' });
+        enter(r, c);
+        break;
+      }
+      case 'chat':
+        if (room && client) room.chat(client, msg.text);
+        break;
+      case 'react':
+        if (room && client) room.react(client, msg.emoji);
+        break;
+      case 'prefs':
+        if (room && client) room.setPrefs(client, msg.autoMuck);
+        break;
+      case 'show':
+        if (room && client) room.show(client);
+        break;
+      case 'addBot':
+        if (room && client) room.addBot(client, msg.difficulty);
+        break;
+      case 'removeBot':
+        if (room && client) room.removeBot(client, msg.index);
+        break;
       case 'rooms':
         wantsList = true;
         if (!room) {
@@ -134,9 +205,9 @@ wss.on('connection', (ws: WebSocket) => {
         let id = newRoomId();
         while (rooms.has(id)) id = newRoomId();
         const r = new Room(id, msg.settings, undefined, undefined, msg.title, msg.password);
-        r.onChange = broadcastList;
+        openRoom(r);
         rooms.set(id, r);
-        const c: Client = { name: msg.name, send };
+        const c = newClient(msg.name);
         enter(r, c);
         r.join(c);
         break;
@@ -145,18 +216,11 @@ wss.on('connection', (ws: WebSocket) => {
         const r = rooms.get(msg.roomId);
         if (!r) return send({ type: 'error', message: '방이 사라졌습니다' });
         if (r === room) return;
-        const c: Client = { name: msg.name, send };
+        const c = newClient(msg.name);
         const res = r.join(c, msg.password);
         if (typeof res === 'string') return send({ type: 'error', message: res });
         // 다른 방에 있었으면 나온다 (목록 구독은 새 방에 들어가며 끈다)
-        if (room && client) {
-          const prev: Room = room;
-          prev.leave(client);
-          if (prev.empty) {
-            prev.dispose();
-            rooms.delete(prev.id);
-          }
-        }
+        if (room && client) room.leave(client);
         enter(r, c);
         break;
       }
@@ -174,10 +238,13 @@ wss.on('connection', (ws: WebSocket) => {
         break;
     }
   });
+  // 연결이 끊기면 바로 빼지 않는다: 방이 자리를 지키다 돌아오면 이어 준다 (D-040)
   const close = () => {
     wantsList = false;
     lobby.delete(send);
-    leave();
+    if (room && client) room.disconnect(client);
+    room = null;
+    client = null;
   };
   ws.on('close', close);
   ws.on('error', close);

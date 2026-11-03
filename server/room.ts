@@ -1,3 +1,6 @@
+import { randomBytes } from 'node:crypto';
+import { createMultiAI, DIFFICULTY, type MultiAI } from '../src/engine/ai';
+import type { Card } from '../src/engine/cards';
 import { type Action, DEFAULT_CONFIG } from '../src/engine/game';
 import {
   applyMultiAction,
@@ -6,20 +9,51 @@ import {
   getMultiLegal,
   leaveMulti,
   type MEvent,
+  type MHandState,
   type MMatchState,
   startMultiHand,
   toMultiView,
 } from '../src/engine/multi';
 import { randomSeed } from '../src/engine/rng';
-import { MAX_PLAYERS, NEXT_HAND_MS, PASSWORD_LOCK_MS, PASSWORD_MAX_FAILS, type RoomSettings, type RoomSummary, type ServerMessage, TURN_MS } from '../src/online/protocol';
-import { eventsFor, rotateArr, rotateHand, rotateView, toDisplay } from '../src/online/remap';
+import {
+  type BotDifficulty,
+  HIDDEN_CARD,
+  MAX_PLAYERS,
+  NEXT_HAND_MS,
+  PASSWORD_LOCK_MS,
+  PASSWORD_MAX_FAILS,
+  type Reaction,
+  RECONNECT_GRACE_MS,
+  type RoomSettings,
+  type RoomSummary,
+  type ServerMessage,
+  TURN_MS,
+} from '../src/online/protocol';
+import { rotateArr, rotateEvent, rotateHand, rotateView, toDisplay } from '../src/online/remap';
 
-// 방 하나 = 2~10명 + 다인원 엔진 (D-037). 소켓과 무관하게 Client 인터페이스로만 말하므로 Node 테스트에서 가짜 클라이언트로 돌린다.
-// 덱은 이 안에만 있다. 밖으로 나가는 것은 eventsFor/rotateView를 거친 "그 사람이 볼 수 있는 것"뿐이다.
+// 방 하나 = 2~10명(사람 + AI 봇) + 다인원 엔진 (D-037, D-040).
+// 소켓과 무관하게 Client 인터페이스로만 말하므로 Node 테스트에서 가짜 클라이언트·가짜 시계로 돌린다.
+// 덱은 이 안에만 있다. 밖으로 나가는 것은 viewFor()를 거친 "그 사람이 볼 수 있는 것"뿐이다.
 
 export interface Client {
   name: string;
   send(msg: ServerMessage): void;
+  /** 로그인 사용자 (전적·랭킹·업적) */
+  userId?: number | null;
+}
+
+/** 방 안의 한 사람(또는 봇) */
+interface Member {
+  client: Client;
+  /** 다시 연결용 토큰 (사람만) */
+  token: string;
+  connected: boolean;
+  /** 연결이 끊긴 뒤 자리를 비울 타이머 */
+  graceTimer: unknown;
+  bot: MultiAI | null;
+  /** 쇼다운에서 진 패 자동 숨김 */
+  autoMuck: boolean;
+  lastChat: number;
 }
 
 /** 타이머를 테스트에서 바꿔 끼울 수 있게 */
@@ -35,25 +69,45 @@ const realClock: Clock = {
   clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
 };
 
+/** 서버가 저장소와 잇는 지점 (방은 저장소를 모른다) */
+export interface RoomHooks {
+  /** 핸드가 끝났을 때: 실제 좌석 기준 상태와 좌석별 참가자 */
+  handEnded?(h: MHandState, seats: (Client | null)[]): void;
+  /** 매치가 끝났을 때: 등수 순서(1등 먼저)의 사람 참가자, 인원, 최저 스택 비율, 우승자(봇이면 null) */
+  matchEnded?(order: Client[], n: number, minRatio: Map<Client, number>, winner: Client | null): void;
+}
+
+const CHAT_INTERVAL_MS = 700;
+const BOT_THINK_MS = [700, 1600] as const;
+
 export class Room {
-  /** 대기실 순서 = 게임 좌석 순서 */
-  members: Client[] = [];
+  /** 대기실 순서 = 다음 게임의 좌석 순서 */
+  private members: Member[] = [];
   host = 0;
   status: 'waiting' | 'playing' | 'ended' = 'waiting';
   match: MMatchState | null = null;
   matchId = '';
-  /** 게임 좌석 → 클라이언트 (나간 사람은 null) */
-  private seats: (Client | null)[] = [];
+  /** 게임 좌석 → 참가자 (나간 사람은 null) */
+  private seats: (Member | null)[] = [];
   private names: string[] = [];
   private handEvents: MEvent[] = [];
   private handStartedAt = 0;
   private handCounter = 0;
   private turnTimer: unknown = null;
+  private botTimer: unknown = null;
   private nextTimer: unknown = null;
-  /** 비밀번호 틀린 시각들 (최근 1분) */
+  /** 이번 핸드에서 모두에게 공개된 좌석 (쇼다운 공개·보여주기) */
+  private revealed = new Set<number>();
+  /** 탈락·퇴장 순서 (먼저 나간 사람이 앞) — 등수 계산용 */
+  private outOrder: number[] = [];
+  private minRatio = new Map<Client, number>();
   private fails: number[] = [];
+  private botCount = 0;
   /** 방 상태가 바뀔 때마다 (공개 목록 갱신용) */
   onChange: () => void = () => {};
+  /** 사람이 모두 나가 방이 닫힐 때 (서버가 목록에서 지운다) */
+  onEmpty: () => void = () => {};
+  hooks: RoomHooks = {};
 
   constructor(
     readonly id: string,
@@ -64,16 +118,20 @@ export class Room {
     private readonly password: string | null = null,
   ) {}
 
+  /** 사람이 한 명도 없으면 비었다 (봇만 남은 방은 닫는다) */
+  get empty(): boolean {
+    return !this.members.some((m) => !m.bot);
+  }
+
   get locked(): boolean {
     return this.password !== null;
   }
 
-  /** 공개 목록용 요약 (비밀번호는 담지 않는다) */
   summary(): RoomSummary {
     return {
       id: this.id,
       title: this.title,
-      host: this.members[this.host]?.name ?? '',
+      host: this.members[this.host]?.client.name ?? '',
       players: this.members.length,
       max: MAX_PLAYERS,
       status: this.status,
@@ -82,36 +140,39 @@ export class Room {
     };
   }
 
-  get empty(): boolean {
-    return this.members.length === 0;
+  private memberOf(c: Client): Member | undefined {
+    return this.members.find((m) => m.client === c);
+  }
+
+  private seatOf(m: Member): number {
+    return this.seats.indexOf(m);
   }
 
   private broadcastRoom(): void {
-    const seated = this.members.map((c) => this.status === 'playing' && this.seats.includes(c));
-    this.members.forEach((c, i) =>
-      c.send({
-        type: 'room',
-        roomId: this.id,
-        title: this.title,
-        locked: this.locked,
-        you: i,
-        host: this.host,
-        players: this.members.map((m) => m.name),
-        seated,
-        status: this.status,
-        settings: this.settings,
-      }),
+    const seated = this.members.map((m) => this.status === 'playing' && this.seats.includes(m));
+    const players = this.members.map((m) => m.client.name);
+    const connected = this.members.map((m) => m.connected);
+    const bots = this.members.map((m) => m.bot !== null);
+    this.members.forEach((m, i) =>
+      m.client.send({ type: 'room', roomId: this.id, title: this.title, locked: this.locked, you: i, host: this.host, players, seated, connected, bots, status: this.status, settings: this.settings }),
     );
     this.onChange();
   }
 
+  /** 방장은 항상 사람 */
+  private fixHost(): void {
+    if (this.members[this.host] && !this.members[this.host]!.bot) return;
+    const h = this.members.findIndex((m) => !m.bot);
+    this.host = h < 0 ? 0 : h;
+  }
+
   /**
    * 참가. 성공하면 대기실 위치, 실패하면 오류 문구.
-   * 게임 중에도 들어올 수 있다 — 대기방에서 기다리다 다음 게임부터 함께한다.
+   * 게임 중에도 들어올 수 있다 — 관전하며 기다리다 다음 게임부터 함께한다.
    */
   join(client: Client, password: string | null = null): number | string {
     if (this.members.length >= MAX_PLAYERS) return `방이 꽉 찼습니다 (최대 ${MAX_PLAYERS}명)`;
-    if (this.password !== null && this.members.length > 0) {
+    if (this.password !== null && !this.empty) {
       const now = this.clock.now();
       this.fails = this.fails.filter((t) => now - t < PASSWORD_LOCK_MS);
       if (this.fails.length >= PASSWORD_MAX_FAILS) return '비밀번호를 여러 번 틀려 잠시 막혔습니다. 1분 뒤 다시 시도하세요';
@@ -120,20 +181,141 @@ export class Room {
         return password === null ? '비밀번호가 필요한 방입니다' : '비밀번호가 틀렸습니다';
       }
     }
-    this.members.push(client);
+    const m: Member = { client, token: randomBytes(16).toString('hex'), connected: true, graceTimer: null, bot: null, autoMuck: true, lastChat: 0 };
+    this.members.push(m);
+    this.fixHost();
+    client.send({ type: 'joined', roomId: this.id, token: m.token });
     this.broadcastRoom();
+    if (this.status === 'playing') this.sendSnapshot(m);
     return this.members.length - 1;
   }
 
+  // ── 다시 연결 (D-040) ──
+
+  /** 연결이 끊겼다: 바로 빼지 않고 RECONNECT_GRACE_MS 동안 자리를 지킨다 (차례가 오면 시간 초과로 처리) */
+  disconnect(client: Client): void {
+    const m = this.memberOf(client);
+    if (!m || !m.connected) return;
+    m.connected = false;
+    m.client = { ...client, send: () => {} };
+    m.graceTimer = this.clock.setTimeout(() => this.leave(m.client), RECONNECT_GRACE_MS);
+    this.broadcastRoom();
+  }
+
+  /** 같은 토큰으로 돌아왔다: 새 연결로 바꾸고 지금 상황을 다시 보낸다 */
+  resume(token: string, client: Client): boolean {
+    const m = this.members.find((x) => !x.bot && x.token === token);
+    if (!m) return false;
+    this.clock.clearTimeout(m.graceTimer);
+    m.graceTimer = null;
+    m.connected = true;
+    // 새 연결의 객체를 그대로 쓴다 (이후 act·disconnect가 이 객체로 찾는다). 이름은 처음 들어올 때의 것
+    client.name = m.client.name;
+    client.userId = m.client.userId ?? client.userId;
+    m.client = client;
+    client.send({ type: 'joined', roomId: this.id, token: m.token });
+    this.broadcastRoom();
+    if (this.status === 'playing') this.sendSnapshot(m, true);
+    return true;
+  }
+
+  /** 진행 중인 게임의 지금 상태: 매치 시작 + 이번 핸드 이벤트 전체 + 차례 */
+  private sendSnapshot(m: Member, resumed = false): void {
+    const match = this.match;
+    if (!match) return;
+    const seat = this.seatOf(m);
+    const spectator = seat < 0;
+    const v = spectator ? 0 : seat;
+    m.client.send({
+      type: 'matchStart',
+      matchId: this.matchId,
+      seed: '',
+      config: match.config,
+      names: rotateArr(this.names, v),
+      stacks: rotateArr(match.hand ? match.hand.stacksStart : match.stacks, v),
+      settings: this.settings,
+      spectator,
+      resumed,
+    });
+    if (!match.hand) return;
+    const h = match.hand;
+    const view = !spectator && h.toAct === seat && !h.result ? rotateView(toMultiView(match, seat), seat) : null;
+    m.client.send({ type: 'events', events: this.viewFor(this.handEvents, spectator ? null : seat), view });
+    for (const s of this.revealed) {
+      if (!h.result?.shown.some((x) => x.seat === s)) m.client.send({ type: 'shown', seat: toDisplay(s, v, h.n), cards: h.hole[s]!.slice() });
+    }
+    if (!h.result && h.toAct !== null) m.client.send({ type: 'turn', seat: toDisplay(h.toAct, v, h.n), deadline: this.turnDeadline });
+  }
+
+  private turnDeadline = 0;
+
+  // ── 대기실 ──
+
   setSettings(client: Client, settings: RoomSettings): void {
-    if (this.members[this.host] !== client) return client.send({ type: 'error', message: '방장만 바꿀 수 있습니다' });
+    if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 바꿀 수 있습니다' });
     if (this.status === 'playing') return client.send({ type: 'error', message: '게임 중에는 바꿀 수 없습니다' });
     this.settings = settings;
     this.broadcastRoom();
   }
 
+  addBot(client: Client, difficulty: BotDifficulty): void {
+    if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 AI를 넣을 수 있습니다' });
+    if (this.status === 'playing') return client.send({ type: 'error', message: '게임 중에는 넣을 수 없습니다' });
+    if (this.members.length >= MAX_PLAYERS) return client.send({ type: 'error', message: '자리가 없습니다' });
+    const k = ++this.botCount;
+    const name = `🤖 ${DIFFICULTY[difficulty].label} ${k}`;
+    this.members.push({ client: { name, send: () => {} }, token: '', connected: true, graceTimer: null, bot: createMultiAI(difficulty, `${this.id}/bot/${k}`), autoMuck: true, lastChat: 0 });
+    this.broadcastRoom();
+  }
+
+  removeBot(client: Client, index: number): void {
+    if (this.members[this.host]?.client !== client) return;
+    if (this.status === 'playing' || !this.members[index]?.bot) return;
+    this.members.splice(index, 1);
+    if (this.host > index) this.host--;
+    this.broadcastRoom();
+  }
+
+  setPrefs(client: Client, autoMuck: boolean): void {
+    const m = this.memberOf(client);
+    if (m) m.autoMuck = autoMuck;
+  }
+
+  // ── 채팅·반응 ──
+
+  chat(client: Client, text: string): void {
+    const m = this.memberOf(client);
+    if (!m) return;
+    const now = this.clock.now();
+    if (now - m.lastChat < CHAT_INTERVAL_MS) return;
+    m.lastChat = now;
+    const seat = this.seatOf(m);
+    for (const x of this.members) {
+      x.client.send({ type: 'chat', from: m.client.name, seat: this.displaySeat(seat, x), text, at: now });
+    }
+  }
+
+  react(client: Client, emoji: Reaction): void {
+    const m = this.memberOf(client);
+    if (!m) return;
+    const now = this.clock.now();
+    if (now - m.lastChat < CHAT_INTERVAL_MS / 2) return;
+    m.lastChat = now;
+    const seat = this.seatOf(m);
+    for (const x of this.members) x.client.send({ type: 'react', from: m.client.name, seat: this.displaySeat(seat, x), emoji });
+  }
+
+  /** 좌석 s를 받는 사람 x의 시점으로 (게임 중이 아니면 null, 관전자는 실제 좌석) */
+  private displaySeat(s: number, x: Member): number | null {
+    if (s < 0 || this.status !== 'playing' || !this.match) return null;
+    const v = this.seatOf(x);
+    return toDisplay(s, v < 0 ? 0 : v, this.match.n);
+  }
+
+  // ── 게임 ──
+
   start(client: Client): void {
-    if (this.members[this.host] !== client) return client.send({ type: 'error', message: '방장만 시작할 수 있습니다' });
+    if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 시작할 수 있습니다' });
     if (this.status === 'playing') return;
     if (this.members.length < 2) return client.send({ type: 'error', message: '2명 이상이 있어야 합니다' });
     const seed = this.seedFor();
@@ -141,12 +323,14 @@ export class Room {
     this.match = createMultiMatch(DEFAULT_CONFIG, seed, n);
     this.matchId = `online-${this.id}-${seed}`;
     this.seats = this.members.slice();
-    this.names = this.members.map((m) => m.name);
+    this.names = this.members.map((m) => m.client.name);
     this.status = 'playing';
     this.handCounter = 0;
+    this.outOrder = [];
+    this.minRatio = new Map(this.members.map((m) => [m.client, 1]));
     this.broadcastRoom();
-    this.seats.forEach((c, s) =>
-      c?.send({
+    this.seats.forEach((m, s) =>
+      m?.client.send({
         type: 'matchStart',
         matchId: this.matchId,
         seed,
@@ -162,73 +346,150 @@ export class Room {
   private beginHand(): void {
     if (!this.match || this.match.winner !== null) return;
     this.handEvents = [];
+    this.revealed = new Set();
     this.handStartedAt = this.clock.now();
     const r = startMultiHand(this.match);
     this.match = r.state;
     this.push(r.events);
   }
 
-  /** 이벤트를 각자 시점으로 보내고, 차례 타이머·핸드 종료를 처리한다 */
+  /**
+   * 받는 사람의 시점으로 바꾼다 (seat = null이면 관전자).
+   * 남의 홀카드는 가리고, 쇼다운에서 진 사람이 자동 숨김을 켰으면 그 손도 뺀다(본인에게는 보인다).
+   */
+  private viewFor(events: readonly MEvent[], seat: number | null): MEvent[] {
+    const n = this.match!.n;
+    const end = events.find((e) => e.t === 'handEnd');
+    const winners = new Set(end && end.t === 'handEnd' ? end.result.winners : []);
+    const mucked = (s: number) => s !== seat && !winners.has(s) && (this.seats[s]?.autoMuck ?? true);
+    return events.map((e) => {
+      let x: MEvent = e;
+      if (e.t === 'hole' && e.seat !== seat) x = { ...e, card: HIDDEN_CARD };
+      else if (e.t === 'showdown') x = { ...e, hands: e.hands.filter((h) => !mucked(h.seat)) };
+      else if (e.t === 'handEnd') x = { ...e, result: { ...e.result, shown: e.result.shown.filter((h) => !mucked(h.seat)) } };
+      return seat === null ? x : rotateEvent(x, seat, n);
+    });
+  }
+
+  /** 이벤트를 각자에게 보내고, 차례 타이머·봇·핸드 종료를 처리한다 */
   private push(events: MEvent[]): void {
     this.handEvents.push(...events);
     const m = this.match!;
     const h = m.hand!;
     const n = m.n;
-    this.seats.forEach((c, s) => {
-      if (!c) return;
+    for (const e of events) if (e.t === 'playerOut') this.outOrder.push(e.seat);
+    this.seats.forEach((x, s) => {
+      if (!x || x.bot) return;
       const view = h.toAct === s && !h.result ? rotateView(toMultiView(m, s), s) : null;
-      c.send({ type: 'events', events: eventsFor(events, s, n), view });
+      x.client.send({ type: 'events', events: this.viewFor(events, s), view });
     });
+    for (const x of this.spectators()) x.client.send({ type: 'events', events: this.viewFor(events, null), view: null });
+
     this.clock.clearTimeout(this.turnTimer);
+    this.clock.clearTimeout(this.botTimer);
     this.turnTimer = null;
+    this.botTimer = null;
     if (!h.result) {
       const seat = h.toAct!;
-      const deadline = this.clock.now() + TURN_MS;
+      this.turnDeadline = this.clock.now() + TURN_MS;
       this.turnTimer = this.clock.setTimeout(() => this.timeout(seat), TURN_MS);
-      this.seats.forEach((c, s) => c?.send({ type: 'turn', seat: toDisplay(seat, s, n), deadline }));
+      this.toEveryone((x, v) => x.client.send({ type: 'turn', seat: toDisplay(seat, v, n), deadline: this.turnDeadline }));
+      const bot = this.seats[seat]?.bot;
+      if (bot) {
+        const think = BOT_THINK_MS[0] + Math.random() * (BOT_THINK_MS[1] - BOT_THINK_MS[0]);
+        this.botTimer = this.clock.setTimeout(() => this.botAct(seat), think);
+      }
       return;
     }
-    this.seats.forEach((c) => c?.send({ type: 'turn', seat: null, deadline: null }));
+    this.toEveryone((x) => x.client.send({ type: 'turn', seat: null, deadline: null }));
+    // 쇼다운에서 공개된 손은 모두가 본 것으로 친다 (보여주기 중복 방지)
+    for (const x of h.result.shown) if (!(this.seats[x.seat]?.autoMuck ?? true) || h.result.winners.includes(x.seat)) this.revealed.add(x.seat);
+    // 최저 스택 비율 (역전승 업적)
+    this.seats.forEach((x, s) => {
+      if (!x) return;
+      const r = m.stacks[s]! / m.config.startingStack;
+      this.minRatio.set(x.client, Math.min(this.minRatio.get(x.client) ?? 1, r));
+    });
     this.sendRecords();
+    this.hooks.handEnded?.(h, this.seats.map((x) => (x && !x.bot ? x.client : null)));
     if (m.winner !== null) this.endMatch();
     else this.nextTimer = this.clock.setTimeout(() => this.beginHand(), NEXT_HAND_MS);
+  }
+
+  /** 게임 중인데 좌석이 없는 사람 = 관전자 */
+  private spectators(): Member[] {
+    return this.members.filter((x) => !this.seats.includes(x) && !x.bot);
+  }
+
+  /** 좌석에 앉은 사람과 관전자 모두에게 (v = 받는 사람의 시점 기준 좌석) */
+  private toEveryone(fn: (x: Member, v: number) => void): void {
+    this.seats.forEach((x, s) => x && !x.bot && fn(x, s));
+    for (const x of this.spectators()) fn(x, 0);
   }
 
   private sendRecords(): void {
     const h = this.match!.hand!;
     const endedAt = this.clock.now();
     this.handCounter++;
-    this.seats.forEach((c, s) => {
-      if (!c || !h.inHand[s]) return;
-      c.send({
-        type: 'handRecord',
-        record: buildMultiHandRecord({
-          id: `${this.matchId}-${this.handCounter}-${s}`,
-          matchId: this.matchId,
-          hand: rotateHand(h, s),
-          events: eventsFor(this.handEvents, s, h.n),
-          names: rotateArr(this.names, s),
-          startedAt: this.handStartedAt,
-          endedAt,
-        }),
+    this.seats.forEach((x, s) => {
+      if (!x || x.bot || !h.inHand[s]) return;
+      const record = buildMultiHandRecord({
+        id: `${this.matchId}-${this.handCounter}-${s}`,
+        matchId: this.matchId,
+        hand: rotateHand(h, s),
+        events: this.viewFor(this.handEvents, s),
+        names: rotateArr(this.names, s),
+        startedAt: this.handStartedAt,
+        endedAt,
       });
+      // 자동 숨김으로 내가 못 본 카드는 기록에서도 뺀다
+      const seen = new Set(record.events.flatMap((e) => (e.t === 'showdown' ? e.hands.map((x) => x.seat) : [])));
+      record.hole = record.hole.map((c, d) => (d === 0 || seen.has(d) ? c : []));
+      x.client.send({ type: 'handRecord', record });
     });
   }
 
   private endMatch(): void {
     this.status = 'ended';
     this.clock.clearTimeout(this.turnTimer);
+    this.clock.clearTimeout(this.botTimer);
     this.clock.clearTimeout(this.nextTimer);
-    // 나간 사람은 leave()에서 이미 빠졌다. 게임 중에 들어와 기다리던 사람은 다음 게임에 함께한다
+    const m = this.match!;
+    if (m.winner !== null) {
+      // 등수: 우승자, 그 다음은 늦게 나간 순서
+      const order = [m.winner, ...[...this.outOrder].reverse()].filter((s, i, a) => a.indexOf(s) === i);
+      const clients = order.map((s) => this.seats[s]).filter((x): x is Member => !!x && !x.bot).map((x) => x.client);
+      // 게임 중에 나간 사람(좌석 null)은 seats에서 빠졌지만 순서에는 남아 있을 수 있다 → leftClients로 보완
+      const w = this.seats[m.winner];
+      this.hooks.matchEnded?.([...clients, ...this.leftClients.filter((c) => !clients.includes(c))], m.n, this.minRatio, w && !w.bot ? w.client : null);
+    }
+    this.leftClients = [];
     if (this.host >= this.members.length) this.host = 0;
+    this.fixHost();
     this.broadcastRoom();
   }
+
+  /** 게임 중에 나간 사람 (등수 끝에 넣는다) */
+  private leftClients: Client[] = [];
 
   /** 시간 초과: 체크할 수 있으면 체크, 아니면 폴드 */
   private timeout(seat: number): void {
     const h = this.match?.hand;
     if (!h || h.result || h.toAct !== seat) return;
     this.apply(seat, getMultiLegal(h).canCheck ? { type: 'check' } : { type: 'fold' });
+  }
+
+  private botAct(seat: number): void {
+    const m = this.match;
+    const bot = this.seats[seat]?.bot;
+    if (!m?.hand || m.hand.result || m.hand.toAct !== seat || !bot) return;
+    let action: Action;
+    try {
+      action = bot.decide(toMultiView(m, seat));
+    } catch {
+      action = getMultiLegal(m.hand).canCheck ? { type: 'check' } : { type: 'fold' };
+    }
+    this.apply(seat, action);
   }
 
   private apply(seat: number, action: Action): void {
@@ -238,7 +499,8 @@ export class Room {
   }
 
   act(client: Client, action: Action): void {
-    const seat = this.seats.indexOf(client);
+    const m = this.memberOf(client);
+    const seat = m ? this.seatOf(m) : -1;
     const h = this.match?.hand;
     if (this.status !== 'playing' || seat < 0 || !h || h.result) return client.send({ type: 'error', message: '진행 중인 핸드가 없습니다' });
     if (h.toAct !== seat) return client.send({ type: 'error', message: '내 차례가 아닙니다' });
@@ -249,22 +511,38 @@ export class Room {
     }
   }
 
+  /** 핸드가 끝난 뒤 내 카드 보여주기 (폴드하지 않았고 아직 모두에게 공개되지 않았을 때) */
+  show(client: Client): void {
+    const m = this.memberOf(client);
+    const seat = m ? this.seatOf(m) : -1;
+    const h = this.match?.hand;
+    if (seat < 0 || !h?.result || !h.inHand[seat] || h.folded[seat] || this.revealed.has(seat)) return;
+    this.revealed.add(seat);
+    const cards: Card[] = h.hole[seat]!.slice();
+    this.toEveryone((x, v) => x.client.send({ type: 'shown', seat: toDisplay(seat, v, h.n), cards }));
+  }
+
   leave(client: Client): void {
-    const idx = this.members.indexOf(client);
+    const idx = this.members.findIndex((m) => m.client === client);
     if (idx < 0) return;
+    const m = this.members[idx]!;
+    this.clock.clearTimeout(m.graceTimer);
     this.members.splice(idx, 1);
     if (this.host === idx) this.host = 0;
     else if (this.host > idx) this.host--;
-    const seat = this.seats.indexOf(client);
+    this.fixHost();
+    const seat = this.seatOf(m);
     if (this.status === 'playing' && seat >= 0) {
       this.seats[seat] = null;
+      if (!m.bot) this.leftClients.unshift(m.client);
       const n = this.match!.n;
-      this.seats.forEach((c, s) => c?.send({ type: 'playerLeft', seat: toDisplay(seat, s, n), name: client.name }));
+      this.toEveryone((x, v) => x.client.send({ type: 'playerLeft', seat: toDisplay(seat, v, n), name: m.client.name }));
       const inProgress = !!this.match!.hand && !this.match!.hand.result;
       const r = leaveMulti(this.match!, seat);
       this.match = r.state;
-      if (this.seats.every((c) => c === null)) {
+      if (this.empty) {
         this.dispose();
+        this.onEmpty();
         return;
       }
       if (inProgress) {
@@ -272,9 +550,17 @@ export class Room {
         this.push(r.events);
       } else {
         // 핸드 사이: 알리기만 하고, 한 명만 남았으면 게임을 끝낸다
-        this.seats.forEach((c, s) => c?.send({ type: 'events', events: eventsFor(r.events, s, n), view: null }));
+        this.handEvents.push(...r.events);
+        for (const e of r.events) if (e.t === 'playerOut') this.outOrder.push(e.seat);
+        this.seats.forEach((x, s) => x && !x.bot && x.client.send({ type: 'events', events: this.viewFor(r.events, s), view: null }));
+        for (const x of this.spectators()) x.client.send({ type: 'events', events: this.viewFor(r.events, null), view: null });
         if (this.match.winner !== null) this.endMatch();
       }
+    }
+    if (this.empty) {
+      this.dispose();
+      this.onEmpty();
+      return;
     }
     this.broadcastRoom();
   }
@@ -282,6 +568,8 @@ export class Room {
   /** 서버 종료·방 삭제 시 */
   dispose(): void {
     this.clock.clearTimeout(this.turnTimer);
+    this.clock.clearTimeout(this.botTimer);
     this.clock.clearTimeout(this.nextTimer);
+    for (const m of this.members) this.clock.clearTimeout(m.graceTimer);
   }
 }

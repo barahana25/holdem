@@ -13,6 +13,14 @@ export const MAX_PLAYERS = 10;
 export const TURN_MS = 30_000;
 /** 핸드가 끝나고 다음 핸드까지 (쇼다운 연출을 볼 시간) */
 export const NEXT_HAND_MS = 7_000;
+/** 연결이 끊겨도 이 시간 안에 돌아오면 같은 자리로 이어진다 (D-040) */
+export const RECONNECT_GRACE_MS = 60_000;
+/** 채팅 한 줄 최대 길이 */
+export const CHAT_MAX = 120;
+/** 반응 이모지 (정해진 것만 보낼 수 있다) */
+export const REACTIONS = ['👍', '😂', '😱', '🔥', '😭', '👏', '🤔', '😎'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+export type BotDifficulty = 'easy' | 'normal' | 'hard';
 
 /** 방장이 정하고 방 전체에 똑같이 적용된다 (한 사람만 승률을 보면 불공평하므로) */
 export interface RoomSettings {
@@ -41,6 +49,19 @@ export interface RoomSummary {
 export type ClientMessage =
   /** 공개 방 목록 구독 (방에 들어가 있지 않은 동안 바뀔 때마다 받는다) */
   | { type: 'rooms' }
+  /** 로그인 토큰 (계정, D-040). 없으면 손님 */
+  | { type: 'auth'; token: string }
+  /** 끊긴 뒤 다시 연결: 참가할 때 받은 토큰으로 같은 자리에 돌아간다 */
+  | { type: 'resume'; roomId: string; token: string }
+  | { type: 'chat'; text: string }
+  | { type: 'react'; emoji: Reaction }
+  /** 개인 설정: 쇼다운에서 진 패 자동 숨김 */
+  | { type: 'prefs'; autoMuck: boolean }
+  /** 핸드가 끝난 뒤 내 카드 보여주기 (폴드로 이겼을 때·머크했을 때) */
+  | { type: 'show' }
+  /** 방장: 빈자리에 AI 봇 */
+  | { type: 'addBot'; difficulty: BotDifficulty }
+  | { type: 'removeBot'; index: number }
   /** password: 숫자 4자리, 없으면 공개 방 */
   | { type: 'create'; name: string; settings: RoomSettings; title: string; password: string | null }
   | { type: 'join'; roomId: string; name: string; password: string | null }
@@ -57,13 +78,41 @@ export type ServerMessage =
    * 대기실 상태. you·host는 players 안의 위치.
    * playing 중에 들어온 사람은 seated = false (다음 게임부터 참가)
    */
-  | { type: 'room'; roomId: string; title: string; locked: boolean; you: number; host: number; players: string[]; seated: boolean[]; status: 'waiting' | 'playing' | 'ended'; settings: RoomSettings }
-  /** names·stacks는 나 = 0으로 회전된 좌석 순서 */
-  | { type: 'matchStart'; matchId: string; seed: string; config: MatchConfig; names: string[]; stacks: number[]; settings: RoomSettings }
+  | {
+      type: 'room';
+      roomId: string;
+      title: string;
+      locked: boolean;
+      you: number;
+      host: number;
+      players: string[];
+      seated: boolean[];
+      /** 연결이 끊겨 돌아오기를 기다리는 중이면 false */
+      connected: boolean[];
+      bots: boolean[];
+      status: 'waiting' | 'playing' | 'ended';
+      settings: RoomSettings;
+    }
+  /** 참가 확인 + 다시 연결용 토큰 (이 탭에만 보관) */
+  | { type: 'joined'; roomId: string; token: string }
+  /** 로그인 결과 (null = 손님) */
+  | { type: 'authed'; user: { id: number; name: string } | null }
+  /**
+   * names·stacks는 나 = 0으로 회전된 좌석 순서. 관전자(spectator)는 회전 없이 실제 좌석 순서.
+   * resumed: 다시 연결해서 받은 것 (이어서 진행)
+   */
+  | { type: 'matchStart'; matchId: string; seed: string; config: MatchConfig; names: string[]; stacks: number[]; settings: RoomSettings; spectator?: boolean; resumed?: boolean }
   | { type: 'events'; events: MEvent[]; view: MView | null }
   /** 지금 차례인 좌석(회전)과 제한 시각 (epoch ms). null이면 타이머 없음 */
   | { type: 'turn'; seat: number | null; deadline: number | null }
   /** 핸드가 끝나면 내가 본 것만 담긴 기록 */
   | { type: 'handRecord'; record: MultiHandRecord }
   | { type: 'playerLeft'; seat: number; name: string }
+  /** seat: 받는 사람 시점의 좌석 (게임 중이 아니거나 관전자면 null) */
+  | { type: 'chat'; from: string; seat: number | null; text: string; at: number }
+  | { type: 'react'; from: string; seat: number | null; emoji: Reaction }
+  /** 누군가 핸드가 끝난 뒤 카드를 보여줌 */
+  | { type: 'shown'; seat: number; cards: Card[] }
+  /** 새 업적 (로그인 사용자) */
+  | { type: 'achievement'; key: string }
   | { type: 'error'; message: string };

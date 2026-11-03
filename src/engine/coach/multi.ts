@@ -1,5 +1,4 @@
-import { DIFFICULTY, equityVsRanges, estimateRangeTop, equityWhenCalled, evCall, evRaise, foldProb, handPercentile } from '../ai';
-import { clamp } from '../ai/math';
+import { buildMultiOptions, DIFFICULTY, evCall, multiEquity } from '../ai';
 import { monteCarloEquity } from '../equity';
 import type { Action, LoggedAction } from '../game';
 import {
@@ -15,8 +14,8 @@ import {
   toMultiView,
 } from '../multi';
 import { createRng } from '../rng';
-import { judgeDecision, OVERBET_LIMIT, type ReviewOptions, summarizeHand } from './review';
-import type { DecisionReview, HandReview, OptionReview } from './types';
+import { judgeDecision, type ReviewOptions, summarizeHand } from './review';
+import type { DecisionReview, HandReview } from './types';
 
 // 다인원 코치 (D-037): 1대1 코치와 같은 판정(judgeDecision)을 쓰되, 후보 EV를 다인원으로 근사한다.
 //  - 승률: 남은 상대마다 행동으로 레인지를 좁혀, 가장 강한 상대를 이길 확률
@@ -33,68 +32,8 @@ const asMine = (a: MLoggedAction): LoggedAction => ({ ...a, seat: 0 });
 
 export function reviewMultiDecision(view: MView, taken: MLoggedAction, actionIndex: number, seed: string, opts: ReviewOptions = {}): DecisionReview {
   const rng = createRng(seed);
-  const legal = view.legal!;
-  const opps = view.inHand.map((_, s) => s).filter((s) => s !== view.seat && view.inHand[s] && !view.folded[s]);
-  const k = opps.length;
-  const tops = opps.map((s) => estimateRangeTop(view.log, s));
-  const equity = equityVsRanges(view.hole, view.board, tops, opts.samples ?? SAMPLES, rng);
-  const pot = view.pot + view.bets.reduce((a, b) => a + b, 0);
-  const call = legal.callAmount;
-  const bb = view.bb;
-  const myBet = view.bets[view.seat]!;
-  const bet = Math.max(...view.bets);
-  const potAfterCall = pot + (bet - myBet);
-  // 상대마다: 이번 스트리트에 이미 공격했으면 잘 접지 않는다 (1대1 코치와 같은 보정)
-  const kFolds = opps.map((s) => 0.55 ** view.log.filter((a) => a.seat === s && a.street === view.street && isAggr(a.kind)).length);
-  const oppStack = Math.max(0, ...opps.map((s) => view.stacks[s]! + view.bets[s]!));
-
-  const raiseEVof = (to: number) => {
-    const myAdd = to - myBet;
-    const oppCall = Math.max(0, Math.min(to, oppStack) - bet);
-    const oppOdds = oppCall / (pot + myAdd + oppCall || 1);
-    const allFold = kFolds.reduce((p, kf) => p * foldProb(oppOdds, kf), 1);
-    return evRaise({ foldProb: allFold, equityWhenCalled: equityWhenCalled(equity, oppOdds), pot, myAdd, oppCall });
-  };
-
-  // 리레이즈 문턱: 프리플랍은 핸드 백분위, 이후는 승률 (상대가 많을수록 승률 기준을 낮춘다)
-  const raises = view.log.filter((a) => a.street === view.street && isAggr(a.kind)).length;
-  let raiseAllowed = legal.canRaise;
-  if (raiseAllowed && raises >= 1) {
-    raiseAllowed =
-      view.street === 'preflop'
-        ? handPercentile(view.hole[0]!, view.hole[1]!) >= P.reraiseTop[raises >= 2 ? 1 : 0]
-        : equity >= Math.max(0.35, P.postflopReraiseEquity - 0.1 * (k - 1));
-  }
-  const myStackTotal = view.stacks[view.seat]! + myBet;
-  const oversized = (to: number) => to - myBet > OVERBET_LIMIT * potAfterCall;
-  const spr = Math.min(view.stacks[view.seat]!, oppStack) / Math.max(potAfterCall, 1);
-
-  const options: OptionReview[] = [];
-  if (legal.canFold) options.push({ label: '폴드', action: { type: 'fold' }, ev: 0, gated: false });
-  if (legal.canCheck) options.push({ label: '체크', action: { type: 'check' }, ev: equity * pot, gated: false });
-  if (legal.canCall) options.push({ label: `콜 ${call.toLocaleString()}`, action: { type: 'call' }, ev: evCall(equity, pot, call), gated: false });
-  if (legal.canRaise) {
-    const min = legal.minRaiseTo!;
-    const max = legal.maxRaiseTo!;
-    const targets = new Set<number>();
-    if (view.street === 'preflop' && bet === bb) {
-      // 오픈: 3BB + 먼저 들어온 사람(림프)마다 1BB
-      const limpers = view.log.filter((a) => a.street === 'preflop' && a.kind === 'call').length;
-      targets.add((3 + limpers) * bb);
-    } else if (view.street === 'preflop') targets.add(bet * 3);
-    else for (const f of [0.5, 0.75, 1]) targets.add(Math.round(bet + f * potAfterCall));
-    if (spr <= 4) targets.add(max);
-    const tos = [...targets].map((t) => clamp(Math.round(t / (bb / 2)) * (bb / 2), min, max));
-    for (const to of [...new Set(tos)].sort((a, b) => a - b)) {
-      const allIn = to === max;
-      options.push({
-        label: `${allIn ? '올인' : legal.isBet ? '베팅' : '레이즈'} ${to.toLocaleString()}`,
-        action: allIn ? { type: 'allin' } : { type: 'raise', to },
-        ev: raiseEVof(to),
-        gated: !raiseAllowed || (allIn && oversized(myStackTotal)),
-      });
-    }
-  }
+  const { equity, tops } = multiEquity(view, opts.samples ?? SAMPLES, rng, true);
+  const { options, k, pot, call, bb, myBet, potAfterCall, spr, raises, raiseAllowed, raiseEVof, oversized } = buildMultiOptions(view, equity, P);
 
   const takenAction = toAction(taken);
   const match = options.find((o) => (taken.allIn && isAggr(taken.kind) ? o.action.type === 'allin' : JSON.stringify(o.action) === JSON.stringify(takenAction)));
