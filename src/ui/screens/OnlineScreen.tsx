@@ -11,9 +11,10 @@ import { BetControls } from '../components/BetControls';
 import { ChatPanel } from '../components/ChatPanel';
 import { CoachFeedback } from '../components/CoachPanel';
 import { EquityPanel } from '../components/EquityPanel';
+import { HandRankChart } from '../components/HandRankChart';
 import { MultiTable } from '../components/MultiTable';
 import type { MVisualState } from '../director/multiVisual';
-import { won } from '../format';
+import { currentHandLabel, won } from '../format';
 import { unlockAudio } from '../sound/player';
 
 // 온라인 방 (D-037, D-039, D-040): 로비(계정·공개 방 목록·방 만들기) → 대기방(AI 봇·채팅, 게임 중 입장은 관전) → 게임(예약·보여주기·채팅·반응)
@@ -363,6 +364,13 @@ function Game({ active }: { active: boolean }) {
     [view],
   );
   const opponents = v.inHand.filter((x, i) => x && i !== 0 && !v.folded[i]).length;
+  // 족보표 강조용: 지금 내 패 (관전자·폴드 뒤에는 없음)
+  const myHand = useMemo(() => {
+    if (s.spectator || v.folded[0]) return null;
+    const hole = v.cards.filter((c) => c.loc.at === 'hole' && c.loc.seat === 0 && c.faceUp && c.card >= 0).map((c) => c.card);
+    const board = v.cards.filter((c) => c.loc.at === 'board' && c.faceUp).map((c) => c.card);
+    return hole.length === 2 ? (currentHandLabel(hole, board)?.name ?? null) : null;
+  }, [s.spectator, v.cards, v.folded]);
   useEffect(() => {
     if (s.notice) {
       const t = setTimeout(() => useOnline.setState({ notice: null }), 4000);
@@ -441,6 +449,7 @@ function Game({ active }: { active: boolean }) {
         {settings.showEquity && !s.spectator && <EquityPanel store={useOnlineEquity} opp={opponents > 1 ? `상대 ${opponents}명` : '상대'} />}
         {settings.showCoach && !s.spectator && <CoachFeedback handNo={v.handNo} resting={s.phase === 'handOver' || s.phase === 'matchOver'} idle={v.handNo === 0} />}
         <ChatPanel />
+        <HandRankChart current={myHand} />
         <ActionLog log={v.log} who={(seat) => (seat === 0 && !s.spectator ? '나' : (s.names[seat] ?? '?').slice(0, 4))} />
       </aside>
     </div>

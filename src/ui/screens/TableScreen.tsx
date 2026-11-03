@@ -7,10 +7,11 @@ import { ActionLog } from '../components/ActionLog';
 import { AIDebugPanel } from '../components/AIDebugPanel';
 import { CoachPanel } from '../components/CoachPanel';
 import { EquityPanel } from '../components/EquityPanel';
+import { HandRankChart } from '../components/HandRankChart';
 import { Table } from '../components/Table';
-import { won } from '../format';
+import { currentHandLabel, won } from '../format';
 import { unlockAudio } from '../sound/player';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 
 function DebugToggle() {
   const show = useSettings((s) => s.showAiDebug);
@@ -78,6 +79,10 @@ function MatchOverOverlay() {
 
 export function TableScreen({ active }: { active: boolean }) {
   const visual = useGame((s) => s.visual);
+  const myHand = useMemo(() => {
+    const hole = visual.cards.filter((c) => c.loc.at === 'hole' && c.loc.seat === 0 && c.faceUp).map((c) => c.card);
+    return hole.length === 2 ? (currentHandLabel(hole, visual.board)?.name ?? null) : null;
+  }, [visual.cards, visual.board]);
   const thinking = useGame((s) => s.thinking);
   const phase = useGame((s) => s.phase);
   const sound = useSettings((s) => s.sound);
@@ -107,6 +112,7 @@ export function TableScreen({ active }: { active: boolean }) {
         {showEquity && <EquityPanel />}
         <CoachPanel />
         <AIDebugPanel />
+        <HandRankChart current={myHand} />
         <ActionLog log={visual.log} />
       </aside>
     </div>
