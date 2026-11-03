@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { callingStation } from '../engine/ai/callingStation';
+import { type AIPlayer, createAI, type Rationale } from '../engine/ai';
 import type { Card } from '../engine/cards';
 import {
   type Action,
@@ -27,6 +27,8 @@ interface GameStore {
   visual: VisualState;
   phase: Phase;
   thinking: Seat | null;
+  /** 이번 핸드에서 AI가 내린 결정의 근거 (디버그 패널) */
+  aiDecisions: Rationale[];
   newMatch(seed?: string): void;
   act(action: Action): void;
   nextHand(): void;
@@ -37,6 +39,8 @@ let pumping = false;
 /** 새 매치를 시작하면 이전 매치의 대기 중인 타이머를 무효화한다 */
 let generation = 0;
 let autoNextTimer: ReturnType<typeof setTimeout> | undefined;
+let ai: AIPlayer | null = null;
+let observedHand = 0;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const speed = () => useSettings.getState().animSpeed;
@@ -91,6 +95,11 @@ export const useGame = create<GameStore>()((set, get) => {
     if (!m?.hand) return set({ phase: 'idle' });
     const h = m.hand;
     if (h.result) {
+      // AI는 끝난 핸드의 행동 기록(공개 정보)으로 상대 성향을 갱신한다
+      if (observedHand !== h.handNo) {
+        observedHand = h.handNo;
+        ai?.observe(h.log, 1);
+      }
       if (m.winner !== null) return set({ phase: 'matchOver', thinking: null });
       set({ phase: 'handOver', thinking: null });
       if (useSettings.getState().autoNextHand) {
@@ -105,14 +114,15 @@ export const useGame = create<GameStore>()((set, get) => {
 
   async function aiTurn(gen: number) {
     set({ phase: 'ai', thinking: 1 });
-    // 즉시 행동하면 부자연스러우므로 잠깐 "생각"한다
-    const think = 550 + Math.random() * 650;
+    const m = get().match!;
+    const decision = ai!.decide(toPlayerView(m, 1));
+    // 즉시 행동하면 부자연스럽다. 결정이 뚜렷하면 빨리, 애매하면(선택 확률이 고르면) 오래 생각한다
+    const top = Math.max(...decision.rationale.candidates.map((c) => c.prob), 0);
+    const think = 450 + (1 - top) * 1400 + Math.random() * 300;
     await sleep(Math.max(scaled(think, speed()), 120));
     if (gen !== generation) return;
-    const m = get().match!;
-    const action = callingStation(toPlayerView(m, 1));
-    const r = applyAction(m, 1, action);
-    set({ match: r.state, thinking: null });
+    const r = applyAction(m, 1, decision.action);
+    set({ match: r.state, thinking: null, aiDecisions: [...get().aiDecisions, decision.rationale] });
     enqueue(r.events);
   }
 
@@ -122,16 +132,19 @@ export const useGame = create<GameStore>()((set, get) => {
     visual: initialVisual([50_000, 50_000]),
     phase: 'idle',
     thinking: null,
+    aiDecisions: [],
 
     newMatch(seed = randomSeed()) {
       generation++;
       queue.length = 0;
       pumping = false;
       clearTimeout(autoNextTimer);
-      const config = matchConfigFrom(useSettings.getState());
-      const created = createMatch(config, seed);
+      const settings = useSettings.getState();
+      const created = createMatch(matchConfigFrom(settings), seed);
+      ai = createAI(settings.difficulty, seed);
+      observedHand = 0;
       const r = startHand(created);
-      set({ match: r.state, visual: initialVisual(created.stacks), phase: 'animating', thinking: null });
+      set({ match: r.state, visual: initialVisual(created.stacks), phase: 'animating', thinking: null, aiDecisions: [] });
       queue.push({ kind: 'shuffle' });
       enqueue(r.events);
     },
@@ -149,7 +162,7 @@ export const useGame = create<GameStore>()((set, get) => {
       if (!match || phase !== 'handOver') return;
       clearTimeout(autoNextTimer);
       const r = startHand(match);
-      set({ match: r.state, phase: 'animating' });
+      set({ match: r.state, phase: 'animating', aiDecisions: [] });
       queue.push({ kind: 'cleanup' }, { kind: 'shuffle' });
       enqueue(r.events);
     },

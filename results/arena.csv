@@ -1,0 +1,7 @@
+﻿player_a,player_b,matches,wins_a,win_rate_a,ci95_low,ci95_high,avg_hands,capped,seconds,node,cpu
+hard,normal,400,228,0.570,0.521,0.618,10.8,0,14.9,v24.15.0,Intel(R) Core(TM) i7-14700K
+hard,easy,400,259,0.647,0.599,0.693,14.3,0,13.0,v24.15.0,Intel(R) Core(TM) i7-14700K
+normal,easy,400,224,0.560,0.511,0.608,15.9,0,6.5,v24.15.0,Intel(R) Core(TM) i7-14700K
+hard,calling-station,400,366,0.915,0.884,0.939,7.7,0,7.1,v24.15.0,Intel(R) Core(TM) i7-14700K
+normal,calling-station,400,356,0.890,0.856,0.917,8.7,0,3.7,v24.15.0,Intel(R) Core(TM) i7-14700K
+easy,calling-station,400,262,0.655,0.607,0.700,49.8,0,5.5,v24.15.0,Intel(R) Core(TM) i7-14700K

@@ -1,15 +1,36 @@
+import { DIFFICULTY } from '../../engine/ai';
 import { blindsFor } from '../../engine/game';
+import { useSettings } from '../../store/settingsStore';
 import { useGame } from '../../store/gameStore';
 import { ActionBar } from '../components/ActionBar';
 import { ActionLog } from '../components/ActionLog';
+import { AIDebugPanel } from '../components/AIDebugPanel';
 import { EquityPanel } from '../components/EquityPanel';
 import { Table } from '../components/Table';
 import { won } from '../format';
 
+function DebugToggle() {
+  const show = useSettings((s) => s.showAiDebug);
+  const update = useSettings((s) => s.update);
+  return (
+    <button className={`chip-btn${show ? ' on' : ''}`} onClick={() => update({ showAiDebug: !show })} title="AI가 결정을 내린 근거 보기">
+      AI 디버그 {show ? '켜짐' : '꺼짐'}
+    </button>
+  );
+}
+
 function MatchInfo() {
   const match = useGame((s) => s.match);
   const v = useGame((s) => s.visual);
-  if (!match || v.handNo === 0) return <div className="match-info muted">1대1 텍사스 홀덤 · 시작 칩 50,000</div>;
+  const difficulty = useSettings((s) => s.difficulty);
+  if (!match || v.handNo === 0)
+    return (
+      <div className="match-info">
+        <span className="muted">1대1 텍사스 홀덤 · 시작 칩 50,000 · 난이도 {DIFFICULTY[difficulty].label}</span>
+        <span className="spacer" />
+        <DebugToggle />
+      </div>
+    );
   const per = match.config.handsPerLevel;
   const next = per ? blindsFor(match.config, (Math.floor((v.handNo - 1) / per) + 1) * per + 1) : null;
   const left = per ? per - ((v.handNo - 1) % per) : null;
@@ -24,6 +45,8 @@ function MatchInfo() {
           {left}핸드 후 {won(next.sb)}/{won(next.bb)}
         </span>
       )}
+      <span className="spacer" />
+      <DebugToggle />
     </div>
   );
 }
@@ -62,6 +85,7 @@ export function TableScreen({ active }: { active: boolean }) {
       </div>
       <aside className="side-col">
         <EquityPanel />
+        <AIDebugPanel />
         <ActionLog />
       </aside>
     </div>

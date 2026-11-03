@@ -35,7 +35,7 @@ export function SettingsScreen() {
           <h2>게임</h2>
           <span className="tag">새 게임부터 적용</span>
         </header>
-        <Row label="난이도" hint="5단계에서 AI 전략과 연결됩니다">
+        <Row label="난이도" hint="승률 추정 정확도·상대 레인지 추정·블러핑 빈도·레이즈 크기가 달라집니다">
           <Segmented<Difficulty> value={s.difficulty} onChange={(difficulty) => s.update({ difficulty })} options={[{ value: 'easy', label: '쉬움' }, { value: 'normal', label: '보통' }, { value: 'hard', label: '어려움' }]} />
         </Row>
         <Row label="시작 블라인드">
@@ -75,6 +75,12 @@ export function SettingsScreen() {
         </header>
         <Row label="애니메이션 속도">
           <Segmented value={s.animSpeed} onChange={(animSpeed) => s.update({ animSpeed })} options={[{ value: 0.5, label: '느리게' }, { value: 1, label: '보통' }, { value: 1.6, label: '빠르게' }, { value: 3, label: '매우 빠르게' }, { value: 0, label: '끄기' }]} />
+        </Row>
+        <Row label="AI 판단 근거 보기" hint="추정 승률·팟 오즈·후보별 EV·선택 확률 (AI 패 강도가 드러남)">
+          <label className="switch">
+            <input type="checkbox" checked={s.showAiDebug} onChange={(e) => s.update({ showAiDebug: e.target.checked })} />
+            <span />
+          </label>
         </Row>
         <Row label="다음 핸드 자동 시작" hint="핸드가 끝나고 2.5초 뒤">
           <label className="switch">

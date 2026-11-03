@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Difficulty } from '../engine/ai';
 import { DEFAULT_BLIND_LEVELS, type MatchConfig } from '../engine/game';
 
-export type Difficulty = 'easy' | 'normal' | 'hard';
+export type { Difficulty };
 export type EquityMode = 'player' | 'spectator';
 
 export interface Settings {
