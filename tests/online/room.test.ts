@@ -96,12 +96,52 @@ describe('온라인 방 (2~10명)', () => {
     expect(b.events().filter((e) => e.t === 'hole' && e.seat === 0).map((e) => (e.t === 'hole' ? e.card : -2))).toEqual(real);
   });
 
-  it('게임 중 참가·11번째 참가는 거절', () => {
-    const { room } = setup(3);
-    expect(room.join(fake('late'))).toMatch(/진행 중/);
+  it('게임 중에 들어오면 대기방에서 기다리다 다음 게임부터 함께한다', () => {
+    const { room, cs, clock } = setup(2);
+    const late = fake('late');
+    expect(room.join(late)).toBe(2);
+    expect(late.last('room')?.status).toBe('playing');
+    expect(late.last('room')?.seated).toEqual([true, true, false]);
+    expect(late.inbox.some((m) => m.type === 'events')).toBe(false); // 진행 중인 게임의 카드는 받지 않는다
+    // 한 명이 나가면 게임이 끝나고, 기다리던 사람은 대기방에 남는다
+    room.leave(cs[1]!);
+    expect(room.status).toBe('ended');
+    expect(late.last('room')?.players).toEqual(['p0', 'late']);
+    room.start(cs[0]!);
+    expect(late.last('matchStart')?.names).toEqual(['late', 'p0']);
+    void clock;
+  });
+
+  it('11번째 참가는 거절', () => {
     const full = new Room('F', SETTINGS, fakeClock());
     for (let i = 0; i < 10; i++) full.join(fake(`x${i}`));
     expect(full.join(fake('x10'))).toMatch(/꽉 찼/);
+  });
+
+  it('비밀번호 방: 만든 사람은 그냥, 다른 사람은 4자리가 맞아야 하고, 1분에 5번 틀리면 막힌다', () => {
+    const clock = fakeClock();
+    const room = new Room('P', SETTINGS, clock, () => 's', '비밀 방', '0427');
+    expect(room.join(fake('host'))).toBe(0);
+    expect(room.join(fake('a'))).toMatch(/비밀번호가 필요/);
+    expect(room.join(fake('b'), '1111')).toMatch(/틀렸습니다/);
+    expect(room.join(fake('c'), '0427')).toBe(1);
+    for (let i = 0; i < 3; i++) room.join(fake('x'), '9999');
+    // 실패 5번 → 맞는 비밀번호도 잠시 막힌다
+    expect(room.join(fake('d'), '0427')).toMatch(/잠시 막혔/);
+    clock.advance(60_001);
+    expect(room.join(fake('d'), '0427')).toBe(2);
+    expect(room.summary()).toMatchObject({ id: 'P', title: '비밀 방', host: 'host', players: 3, locked: true, status: 'waiting' });
+    expect(JSON.stringify(room.summary())).not.toContain('0427');
+  });
+
+  it('방 상태가 바뀔 때마다 onChange (공개 목록 갱신)', () => {
+    const room = new Room('L', SETTINGS, fakeClock());
+    let n = 0;
+    room.onChange = () => n++;
+    room.join(fake('a'));
+    room.join(fake('b'));
+    expect(n).toBe(2);
+    expect(room.summary()).toMatchObject({ players: 2, locked: false, host: 'a' });
   });
 
   it('핸드가 끝나면 카드를 받은 사람마다 자기 시점 기록, 손익 합은 0', () => {

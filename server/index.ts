@@ -61,25 +61,50 @@ const http = createServer((req, res) => {
 const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES });
 const alive = new WeakMap<WebSocket, boolean>();
 
+/** 공개 방 목록을 받는 연결 (방에 들어가 있지 않은 동안) */
+const lobby = new Set<(m: ServerMessage) => void>();
+let listTimer: ReturnType<typeof setTimeout> | null = null;
+const roomList = () => [...rooms.values()].filter((r) => !r.empty).map((r) => r.summary());
+/** 방이 자주 바뀌어도 목록은 100ms에 한 번만 보낸다 */
+function broadcastList(): void {
+  if (listTimer) return;
+  listTimer = setTimeout(() => {
+    listTimer = null;
+    const msg: ServerMessage = { type: 'roomList', rooms: roomList() };
+    for (const send of lobby) send(msg);
+  }, 100);
+}
+
 wss.on('connection', (ws: WebSocket) => {
   let room: Room | null = null;
   let client: Client | null = null;
+  let wantsList = false;
   let windowStart = Date.now();
   let count = 0;
   alive.set(ws, true);
   ws.on('pong', () => alive.set(ws, true));
 
   const send = (m: ServerMessage) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
+  const enter = (r: Room, c: Client) => {
+    room = r;
+    client = c;
+    lobby.delete(send);
+  };
   const leave = () => {
     if (room && client) {
       room.leave(client);
       if (room.empty) {
         room.dispose();
         rooms.delete(room.id);
+        broadcastList();
       }
     }
     room = null;
     client = null;
+    if (wantsList) {
+      lobby.add(send);
+      send({ type: 'roomList', rooms: roomList() });
+    }
   };
 
   ws.on('message', (raw) => {
@@ -96,28 +121,43 @@ wss.on('connection', (ws: WebSocket) => {
     const msg = parseClientMessage(String(raw));
     if (!msg) return send({ type: 'error', message: '잘못된 메시지' });
     switch (msg.type) {
+      case 'rooms':
+        wantsList = true;
+        if (!room) {
+          lobby.add(send);
+          send({ type: 'roomList', rooms: roomList() });
+        }
+        break;
       case 'create': {
         leave();
         if (rooms.size >= MAX_ROOMS) return send({ type: 'error', message: '서버에 방이 너무 많습니다. 잠시 뒤 다시 시도하세요' });
         let id = newRoomId();
         while (rooms.has(id)) id = newRoomId();
-        const r = new Room(id, msg.settings);
+        const r = new Room(id, msg.settings, undefined, undefined, msg.title, msg.password);
+        r.onChange = broadcastList;
         rooms.set(id, r);
         const c: Client = { name: msg.name, send };
+        enter(r, c);
         r.join(c);
-        room = r;
-        client = c;
         break;
       }
       case 'join': {
-        leave();
         const r = rooms.get(msg.roomId);
-        if (!r) return send({ type: 'error', message: '그 코드의 방이 없습니다' });
+        if (!r) return send({ type: 'error', message: '방이 사라졌습니다' });
+        if (r === room) return;
         const c: Client = { name: msg.name, send };
-        const res = r.join(c);
+        const res = r.join(c, msg.password);
         if (typeof res === 'string') return send({ type: 'error', message: res });
-        room = r;
-        client = c;
+        // 다른 방에 있었으면 나온다 (목록 구독은 새 방에 들어가며 끈다)
+        if (room && client) {
+          const prev: Room = room;
+          prev.leave(client);
+          if (prev.empty) {
+            prev.dispose();
+            rooms.delete(prev.id);
+          }
+        }
+        enter(r, c);
         break;
       }
       case 'settings':
@@ -134,8 +174,13 @@ wss.on('connection', (ws: WebSocket) => {
         break;
     }
   });
-  ws.on('close', leave);
-  ws.on('error', leave);
+  const close = () => {
+    wantsList = false;
+    lobby.delete(send);
+    leave();
+  };
+  ws.on('close', close);
+  ws.on('error', close);
 });
 
 // 응답 없는 연결 정리 (모바일 절전·네트워크 끊김으로 close가 안 오는 경우)

@@ -528,3 +528,17 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .online-game { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 .notice { font-size: 12.5px; color: var(--gold); }
 @media (max-width: 1100px) { .online-game { grid-template-columns: 1fr; } }
+
+/* ── 공개 방 목록 (D-039) ── */
+.lobby-grid.wide { max-width: 760px; }
+.room-list { display: flex; flex-direction: column; gap: 6px; }
+.room-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.room-row.full { opacity: 0.55; }
+.room-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-status { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.room-status.playing { color: var(--gold); }
+.room-count { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-2); }
+.btn.small-btn { padding: 6px 12px; font-size: 13px; }
+.pw-form { display: flex; gap: 6px; }
+.pw-input { width: 84px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; letter-spacing: 0.2em; font-family: ui-monospace, monospace; }
+@media (max-width: 700px) { .room-row { grid-template-columns: minmax(0, 1fr) auto; } .room-status { display: none; } }

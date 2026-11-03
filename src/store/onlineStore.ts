@@ -4,7 +4,7 @@ import type { MEvent, MultiHandRecord, MView } from '../engine/multi';
 import type { MatchRecord } from '../engine/records';
 import { SCHEMA_VERSION } from '../engine/records';
 import { OnlineClient } from '../online/client';
-import { HIDDEN_CARD, type RoomSettings, type ServerMessage } from '../online/protocol';
+import { HIDDEN_CARD, type RoomSettings, type RoomSummary, type ServerMessage } from '../online/protocol';
 import { abandonOpenMatches, saveMatch, saveMultiHand } from '../services/records';
 import { applyMultiStep, expandMultiEvents, initialMultiVisual, multiSoundsForStep, multiStepDuration, type MVisualState, type MVisualStep } from '../ui/director/multiVisual';
 import { playSound, playSounds } from '../ui/sound/player';
@@ -19,6 +19,10 @@ export type OnlinePhase = 'lobby' | 'waiting' | 'animating' | 'human' | 'others'
 
 export interface RoomState {
   roomId: string;
+  title: string;
+  locked: boolean;
+  /** 이번 게임에 앉아 있는가 (게임 중에 들어오면 false — 다음 게임부터) */
+  seated: boolean[];
   you: number;
   host: number;
   players: string[];
@@ -27,6 +31,10 @@ export interface RoomState {
 }
 
 interface OnlineStore {
+  /** 서버 연결 상태 (로비 목록을 받으려면 먼저 연결한다) */
+  conn: 'idle' | 'connecting' | 'open' | 'closed';
+  /** 공개 방 목록 */
+  rooms: RoomSummary[];
   room: RoomState | null;
   /** 게임 중: 좌석 순서 이름 (0 = 나) */
   names: string[];
@@ -38,8 +46,10 @@ interface OnlineStore {
   turn: { seat: number; deadline: number } | null;
   error: string | null;
   notice: string | null;
-  create(name: string, settings: RoomSettings): Promise<void>;
-  join(roomId: string, name: string): Promise<void>;
+  /** 로비 열기: 연결하고 방 목록을 구독한다 */
+  openLobby(): Promise<void>;
+  create(name: string, settings: RoomSettings, title: string, password: string | null): void;
+  join(roomId: string, name: string, password: string | null): void;
   setSettings(settings: RoomSettings): void;
   start(): void;
   act(action: Action): void;
@@ -148,9 +158,16 @@ export const useOnline = create<OnlineStore>()((set, get) => {
 
   function onMessage(msg: ServerMessage) {
     switch (msg.type) {
+      case 'roomList':
+        set({ rooms: msg.rooms });
+        return;
       case 'room':
-        set({ room: { roomId: msg.roomId, you: msg.you, host: msg.host, players: msg.players, status: msg.status, settings: msg.settings }, error: null });
-        if (msg.status !== 'playing' && (get().phase === 'lobby' || get().phase === 'waiting')) set({ phase: 'waiting' });
+        set({
+          room: { roomId: msg.roomId, title: msg.title, locked: msg.locked, seated: msg.seated, you: msg.you, host: msg.host, players: msg.players, status: msg.status, settings: msg.settings },
+          error: null,
+        });
+        // 방에 들어왔으면 대기방으로 (게임 중에 들어온 사람도 — 다음 게임까지 대기방에서 기다린다)
+        if (get().phase === 'lobby') set({ phase: 'waiting' });
         return;
       case 'matchStart': {
         resetTable(msg.names.length, msg.stacks);
@@ -197,17 +214,30 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     }
   }
 
-  async function connect(first: () => void) {
-    get().leave();
-    client = new OnlineClient(onMessage, (reason) => {
+  /** 한 번 연결해 두고 로비·방 모두에서 쓴다 */
+  async function ensureConnected() {
+    if (client?.connected) return;
+    set({ conn: 'connecting' });
+    const c = new OnlineClient(onMessage, (reason) => {
+      if (client !== c) return;
+      client = null;
       finishMatchRecord('abandoned');
-      set({ error: reason, phase: 'lobby', room: null, turn: null, view: null });
+      set({ conn: 'closed', error: reason, phase: 'lobby', room: null, turn: null, view: null, rooms: [] });
     });
-    await client.connect();
-    first();
+    client = c;
+    try {
+      await c.connect();
+      set({ conn: 'open' });
+    } catch (e) {
+      client = null;
+      set({ conn: 'closed' });
+      throw e;
+    }
   }
 
   return {
+    conn: 'idle',
+    rooms: [],
     room: null,
     names: [],
     matchSettings: null,
@@ -218,8 +248,18 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     error: null,
     notice: null,
 
-    create: (name, settings) => connect(() => client!.send({ type: 'create', name, settings })),
-    join: (roomId, name) => connect(() => client!.send({ type: 'join', roomId: roomId.trim().toUpperCase(), name })),
+    async openLobby() {
+      await ensureConnected();
+      client!.send({ type: 'rooms' });
+    },
+    create(name, settings, title, password) {
+      set({ error: null });
+      client?.send({ type: 'create', name, settings, title, password });
+    },
+    join(roomId, name, password) {
+      set({ error: null });
+      client?.send({ type: 'join', roomId, name, password });
+    },
     setSettings: (settings) => client?.send({ type: 'settings', settings }),
     start: () => client?.send({ type: 'start' }),
 
@@ -229,12 +269,11 @@ export const useOnline = create<OnlineStore>()((set, get) => {
       set({ phase: 'others', view: null });
     },
 
+    /** 방에서 나와 로비(방 목록)로. 연결은 유지한다 */
     leave() {
       if (!client) return;
       finishMatchRecord('abandoned');
       client.send({ type: 'leave' });
-      client.close();
-      client = null;
       generation++;
       queue.length = 0;
       pumping = false;

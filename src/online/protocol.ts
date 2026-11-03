@@ -22,9 +22,28 @@ export interface RoomSettings {
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = { showEquity: true, showCoach: true };
 
+/** 비밀번호 방: 1분 안에 이만큼 틀리면 1분간 입장을 막는다 (4자리는 1만 가지뿐이라 대입 공격을 늦춘다) */
+export const PASSWORD_MAX_FAILS = 5;
+export const PASSWORD_LOCK_MS = 60_000;
+
+/** 공개 방 목록의 한 줄 (비밀번호는 절대 담지 않는다) */
+export interface RoomSummary {
+  id: string;
+  title: string;
+  host: string;
+  players: number;
+  max: number;
+  status: 'waiting' | 'playing' | 'ended';
+  locked: boolean;
+  settings: RoomSettings;
+}
+
 export type ClientMessage =
-  | { type: 'create'; name: string; settings: RoomSettings }
-  | { type: 'join'; roomId: string; name: string }
+  /** 공개 방 목록 구독 (방에 들어가 있지 않은 동안 바뀔 때마다 받는다) */
+  | { type: 'rooms' }
+  /** password: 숫자 4자리, 없으면 공개 방 */
+  | { type: 'create'; name: string; settings: RoomSettings; title: string; password: string | null }
+  | { type: 'join'; roomId: string; name: string; password: string | null }
   /** 방장: 대기 중 설정 변경 */
   | { type: 'settings'; settings: RoomSettings }
   /** 방장: 게임 시작 (끝난 뒤에는 재대결) */
@@ -33,8 +52,12 @@ export type ClientMessage =
   | { type: 'leave' };
 
 export type ServerMessage =
-  /** 대기실 상태. you·host는 players 안의 위치 */
-  | { type: 'room'; roomId: string; you: number; host: number; players: string[]; status: 'waiting' | 'playing' | 'ended'; settings: RoomSettings }
+  | { type: 'roomList'; rooms: RoomSummary[] }
+  /**
+   * 대기실 상태. you·host는 players 안의 위치.
+   * playing 중에 들어온 사람은 seated = false (다음 게임부터 참가)
+   */
+  | { type: 'room'; roomId: string; title: string; locked: boolean; you: number; host: number; players: string[]; seated: boolean[]; status: 'waiting' | 'playing' | 'ended'; settings: RoomSettings }
   /** names·stacks는 나 = 0으로 회전된 좌석 순서 */
   | { type: 'matchStart'; matchId: string; seed: string; config: MatchConfig; names: string[]; stacks: number[]; settings: RoomSettings }
   | { type: 'events'; events: MEvent[]; view: MView | null }

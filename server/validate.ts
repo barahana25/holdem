@@ -31,6 +31,18 @@ function parseSettings(x: unknown): RoomSettings | null {
   return { showEquity: x.showEquity, showCoach: x.showCoach };
 }
 
+/** 방 제목: 제어 문자 제거, 24자 제한 */
+export function cleanTitle(x: unknown, fallback: string): string {
+  const s = typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24) : '';
+  return s || fallback;
+}
+
+/** 비밀번호: 없음(null) 또는 숫자 4자리. 그 밖의 값은 잘못된 메시지 */
+function parsePassword(x: unknown): string | null | undefined {
+  if (x === null || x === undefined || x === '') return null;
+  return typeof x === 'string' && /^\d{4}$/.test(x) ? x : undefined;
+}
+
 /** 문자열 → 검증된 메시지. 모양이 틀리면 null */
 export function parseClientMessage(raw: string): ClientMessage | null {
   let m: unknown;
@@ -41,9 +53,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (!isObj(m)) return null;
   switch (m.type) {
+    case 'rooms':
+      return { type: 'rooms' };
     case 'create': {
       const settings = parseSettings(m.settings);
-      return settings ? { type: 'create', name: cleanName(m.name), settings } : null;
+      const password = parsePassword(m.password);
+      if (!settings || password === undefined) return null;
+      const name = cleanName(m.name);
+      return { type: 'create', name, settings, title: cleanTitle(m.title, `${name}의 방`), password };
     }
     case 'settings': {
       const settings = parseSettings(m.settings);
@@ -52,7 +69,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'start':
       return { type: 'start' };
     case 'join':
-      return typeof m.roomId === 'string' && /^[A-Za-z0-9]{5}$/.test(m.roomId) ? { type: 'join', roomId: m.roomId.toUpperCase(), name: cleanName(m.name) } : null;
+    {
+      const password = parsePassword(m.password);
+      return typeof m.roomId === 'string' && /^[A-Za-z0-9]{5}$/.test(m.roomId) && password !== undefined
+        ? { type: 'join', roomId: m.roomId.toUpperCase(), name: cleanName(m.name), password }
+        : null;
+    }
     case 'act': {
       const action = parseAction(m.action);
       return action ? { type: 'act', action } : null;

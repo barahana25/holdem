@@ -7,6 +7,7 @@
 - 기록 저장(IndexedDB), 통계·169 히트맵·기간 집계, 리플레이
 - AI 코치: 결정별 판정(💎 탁월 ~ ?? 블런더)·정확도·약점 리포트·안내 복기
 - 온라인 2~10명: 서버가 덱을 쥐고 각자 자기 카드만 받음, 사이드 팟, 차례 시간 30초
+- 공개 방 목록(실시간), 숫자 4자리 비밀번호 방, 게임 중에도 들어와 다음 게임 대기
 - 대전 전에 실시간 승률·AI 코치 켜기/끄기 (온라인은 방장이 방 전체에 적용)
 
 설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md)

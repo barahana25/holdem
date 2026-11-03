@@ -3,9 +3,12 @@ import { cleanName, parseClientMessage } from '../../server/validate';
 
 describe('서버 입력 검증 (외부 공개)', () => {
   it('정상 메시지는 통과', () => {
-    expect(parseClientMessage('{"type":"create","name":"철수","settings":{"showEquity":false,"showCoach":true}}')).toEqual({ type: 'create', name: '철수', settings: { showEquity: false, showCoach: true } });
+    expect(parseClientMessage('{"type":"create","name":"철수","settings":{"showEquity":false,"showCoach":true}}')).toEqual({ type: 'create', name: '철수', settings: { showEquity: false, showCoach: true }, title: '철수의 방', password: null });
+    expect(parseClientMessage('{"type":"create","name":"철수","title":" 금요일 홀덤 ","password":"0427","settings":{"showEquity":true,"showCoach":true}}')).toMatchObject({ title: '금요일 홀덤', password: '0427' });
+    expect(parseClientMessage('{"type":"rooms"}')).toEqual({ type: 'rooms' });
+    expect(parseClientMessage('{"type":"join","roomId":"AB2CD","name":"a","password":"1234"}')).toMatchObject({ password: '1234' });
     expect(parseClientMessage('{"type":"start"}')).toEqual({ type: 'start' });
-    expect(parseClientMessage('{"type":"join","roomId":"ab2cd","name":"영희"}')).toEqual({ type: 'join', roomId: 'AB2CD', name: '영희' });
+    expect(parseClientMessage('{"type":"join","roomId":"ab2cd","name":"영희"}')).toEqual({ type: 'join', roomId: 'AB2CD', name: '영희', password: null });
     expect(parseClientMessage('{"type":"act","action":{"type":"raise","to":1500}}')).toEqual({ type: 'act', action: { type: 'raise', to: 1500 } });
     expect(parseClientMessage('{"type":"act","action":{"type":"fold","extra":1}}')).toEqual({ type: 'act', action: { type: 'fold' } });
     expect(parseClientMessage('{"type":"settings","settings":{"showEquity":true,"showCoach":false}}')).toEqual({ type: 'settings', settings: { showEquity: true, showCoach: false } });
@@ -28,6 +31,9 @@ describe('서버 입력 검증 (외부 공개)', () => {
       '{"type":"create","name":"a"}',
       '{"type":"create","name":"a","settings":{"showEquity":"yes","showCoach":true}}',
       '{"type":"next"}',
+      '{"type":"create","name":"a","password":"12345","settings":{"showEquity":true,"showCoach":true}}',
+      '{"type":"create","name":"a","password":"abcd","settings":{"showEquity":true,"showCoach":true}}',
+      '{"type":"join","roomId":"AB2CD","name":"a","password":123}',
     ])
       expect(parseClientMessage(bad), bad).toBeNull();
   });

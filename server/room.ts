@@ -11,7 +11,7 @@ import {
   toMultiView,
 } from '../src/engine/multi';
 import { randomSeed } from '../src/engine/rng';
-import { MAX_PLAYERS, NEXT_HAND_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../src/online/protocol';
+import { MAX_PLAYERS, NEXT_HAND_MS, PASSWORD_LOCK_MS, PASSWORD_MAX_FAILS, type RoomSettings, type RoomSummary, type ServerMessage, TURN_MS } from '../src/online/protocol';
 import { eventsFor, rotateArr, rotateHand, rotateView, toDisplay } from '../src/online/remap';
 
 // 방 하나 = 2~10명 + 다인원 엔진 (D-037). 소켓과 무관하게 Client 인터페이스로만 말하므로 Node 테스트에서 가짜 클라이언트로 돌린다.
@@ -50,28 +50,76 @@ export class Room {
   private handCounter = 0;
   private turnTimer: unknown = null;
   private nextTimer: unknown = null;
+  /** 비밀번호 틀린 시각들 (최근 1분) */
+  private fails: number[] = [];
+  /** 방 상태가 바뀔 때마다 (공개 목록 갱신용) */
+  onChange: () => void = () => {};
 
   constructor(
     readonly id: string,
     public settings: RoomSettings,
     private readonly clock: Clock = realClock,
     private readonly seedFor: () => string = randomSeed,
+    readonly title = '홀덤 방',
+    private readonly password: string | null = null,
   ) {}
+
+  get locked(): boolean {
+    return this.password !== null;
+  }
+
+  /** 공개 목록용 요약 (비밀번호는 담지 않는다) */
+  summary(): RoomSummary {
+    return {
+      id: this.id,
+      title: this.title,
+      host: this.members[this.host]?.name ?? '',
+      players: this.members.length,
+      max: MAX_PLAYERS,
+      status: this.status,
+      locked: this.locked,
+      settings: this.settings,
+    };
+  }
 
   get empty(): boolean {
     return this.members.length === 0;
   }
 
   private broadcastRoom(): void {
+    const seated = this.members.map((c) => this.status === 'playing' && this.seats.includes(c));
     this.members.forEach((c, i) =>
-      c.send({ type: 'room', roomId: this.id, you: i, host: this.host, players: this.members.map((m) => m.name), status: this.status, settings: this.settings }),
+      c.send({
+        type: 'room',
+        roomId: this.id,
+        title: this.title,
+        locked: this.locked,
+        you: i,
+        host: this.host,
+        players: this.members.map((m) => m.name),
+        seated,
+        status: this.status,
+        settings: this.settings,
+      }),
     );
+    this.onChange();
   }
 
-  /** 참가. 성공하면 대기실 위치, 실패하면 오류 문구 */
-  join(client: Client): number | string {
-    if (this.status === 'playing') return '게임이 진행 중입니다. 끝난 뒤에 들어오세요';
+  /**
+   * 참가. 성공하면 대기실 위치, 실패하면 오류 문구.
+   * 게임 중에도 들어올 수 있다 — 대기방에서 기다리다 다음 게임부터 함께한다.
+   */
+  join(client: Client, password: string | null = null): number | string {
     if (this.members.length >= MAX_PLAYERS) return `방이 꽉 찼습니다 (최대 ${MAX_PLAYERS}명)`;
+    if (this.password !== null && this.members.length > 0) {
+      const now = this.clock.now();
+      this.fails = this.fails.filter((t) => now - t < PASSWORD_LOCK_MS);
+      if (this.fails.length >= PASSWORD_MAX_FAILS) return '비밀번호를 여러 번 틀려 잠시 막혔습니다. 1분 뒤 다시 시도하세요';
+      if (password !== this.password) {
+        this.fails.push(now);
+        return password === null ? '비밀번호가 필요한 방입니다' : '비밀번호가 틀렸습니다';
+      }
+    }
     this.members.push(client);
     this.broadcastRoom();
     return this.members.length - 1;
@@ -171,8 +219,7 @@ export class Room {
     this.status = 'ended';
     this.clock.clearTimeout(this.turnTimer);
     this.clock.clearTimeout(this.nextTimer);
-    // 게임 중에 나간 사람은 대기실에서도 뺀다
-    this.members = this.members.filter((c) => this.seats.includes(c));
+    // 나간 사람은 leave()에서 이미 빠졌다. 게임 중에 들어와 기다리던 사람은 다음 게임에 함께한다
     if (this.host >= this.members.length) this.host = 0;
     this.broadcastRoom();
   }
