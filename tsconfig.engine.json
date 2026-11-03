@@ -1,0 +1,6 @@
+{
+  // 엔진 경계 검사: DOM·Node 타입 없이 컴파일되어야 한다 (React/브라우저 API 사용 금지)
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": [] },
+  "include": ["src/engine"]
+}
