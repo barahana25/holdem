@@ -1,8 +1,8 @@
 import { allInReasonable, buildOptions, DIFFICULTY, equityVsRange, estimateRangeTop, potOdds, raiseEV } from '../ai';
-import { formatCards, parseCards } from '../cards';
+import { type Card, formatCards, parseCards } from '../cards';
 import { monteCarloEquity } from '../equity';
 import { evaluate } from '../evaluator';
-import { type Action, applyAction, createMatch, type LoggedAction, type MatchState, type PlayerView, startHand, toPlayerView } from '../game';
+import { type Action, applyAction, createMatch, type LoggedAction, type MatchState, type PlayerView, startHand, type Street, toPlayerView } from '../game';
 import { deckFromRecord, type HandRecord } from '../records';
 import { createRng } from '../rng';
 import type { DecisionReview, HandReview, MistakeTag, OptionReview, Verdict } from './types';
@@ -191,6 +191,52 @@ export function reviewDecision(
         : `⚠️ 리레이즈는 승률 ${(P.postflopReraiseEquity * 100).toFixed(0)}%+ (지금 ${(equity * 100).toFixed(0)}%)`;
   }
 
+  const oppAhead = view.board.length >= 3 ? evaluate([...oppHole, ...view.board]) > evaluate([...view.hole, ...view.board]) : false;
+  return judgeDecision({
+    actionIndex,
+    taken,
+    street: view.street,
+    hole: view.hole,
+    board: view.board,
+    equity,
+    rangeTop,
+    pot,
+    call,
+    bb,
+    options,
+    evTaken,
+    caveat,
+    oppAhead,
+    // 폴드의 "겉보기 승률"만 추가로 계산한다 (무작위 상대, 1,500회)
+    equityVsRandom: () => monteCarloEquity({ hero: view.hole, board: view.board, seed: `${seed}/vr`, iterations: 1500 }).equity,
+  });
+}
+
+/** 결정 하나의 판정에 필요한 값 (1대1·다인원 공통) */
+export interface JudgeInput {
+  actionIndex: number;
+  taken: LoggedAction;
+  street: Street;
+  hole: readonly Card[];
+  board: readonly Card[];
+  equity: number;
+  rangeTop: number;
+  pot: number;
+  call: number;
+  bb: number;
+  options: OptionReview[];
+  evTaken: number;
+  caveat: string | null;
+  oppAhead: boolean | null;
+  /** 폴드가 최선일 때만 부른다 (탁월 판정용 겉보기 승률) */
+  equityVsRandom: () => number;
+  /** 상황 줄 앞에 붙일 표시 (다인원: "👥 3명 · 근사") */
+  situationPrefix?: string;
+}
+
+/** 후보 EV와 선택한 행동의 EV로 손실·판정·태그·서술을 만든다 (D-028, D-031, D-033) */
+export function judgeDecision(x: JudgeInput): DecisionReview {
+  const { actionIndex, taken, street, hole, board, equity, rangeTop, pot, call, bb, options, evTaken, caveat, oppAhead } = x;
   const recommended = options.filter((o) => !o.gated);
   const best = recommended.reduce((a, b) => (b.ev > a.ev ? b : a), recommended[0]!);
   const loss = Math.max(0, best.ev - evTaken);
@@ -204,18 +250,15 @@ export function reviewDecision(
   const odds = potOdds(pot, call);
   let brilliant: string | null = null;
   if (isBest) {
-    // 폴드의 "겉보기 승률"만 추가로 계산한다 (무작위 상대, 1,500회)
-    const vr = taken.kind === 'fold' && view.board.length >= 3 ? monteCarloEquity({ hero: view.hole, board: view.board, seed: `${seed}/vr`, iterations: 1500 }).equity : null;
-    brilliant = brilliantReason({ kind: taken.kind, street: view.street, equity, potOdds: odds, callAmount: call, pot, equityVsRandom: vr });
+    const vr = taken.kind === 'fold' && board.length >= 3 ? x.equityVsRandom() : null;
+    brilliant = brilliantReason({ kind: taken.kind, street, equity, potOdds: odds, callAmount: call, pot, equityVsRandom: vr });
   }
   const verdict = verdictOf(severity, isBest, brilliant !== null);
   const tag = caveat ? 'aggressive' : classify(taken, best, severity, equity);
 
-  const oppAhead = view.board.length >= 3 ? evaluate([...oppHole, ...view.board]) > evaluate([...view.hole, ...view.board]) : false;
-
   const partial: Partial_ = {
     actionIndex,
-    street: view.street,
+    street,
     taken,
     takenLabel: labelOf(taken),
     equity,
@@ -238,12 +281,13 @@ export function reviewDecision(
     caveat,
     oppAhead,
   };
-  // 복기 서술 (체스 리뷰처럼 "상황 → 근거 → 정당성" 순서로 읽힌다)
+  // 복기 서술: 짧게, 기호와 숫자 위주 (D-033)
   const e = `${(equity * 100).toFixed(0)}%`;
   const o = `${(odds * 100).toFixed(0)}%`;
   const bestAggr = best.action.type === 'raise' || best.action.type === 'allin';
-  // 짧게: 기호와 숫자 위주 (D-033)
-  const situation = `🃏 ${formatCards(view.hole)}${view.board.length ? `  🂠 ${formatCards(view.board)}` : ''}  💰 ${pot.toLocaleString()}${call > 0 ? `  📥 콜 ${call.toLocaleString()}` : ''}`;
+  const situation =
+    `${x.situationPrefix ? `${x.situationPrefix}  ` : ''}🃏 ${formatCards(hole)}${board.length ? `  🂠 ${formatCards(board)}` : ''}  💰 ${pot.toLocaleString()}` +
+    (call > 0 ? `  📥 콜 ${call.toLocaleString()}` : '');
   const rangeNote = rangeTop < 0.99 ? ` (레인지 상위 ${(rangeTop * 100).toFixed(0)}%)` : '';
   const reasoning =
     (call > 0 ? `📈 ${e}${rangeNote} ${equity >= odds ? '≥' : '<'} 오즈 ${o} → 콜 ${equity >= odds ? '이득' : '손해'}` : `📈 ${e}${rangeNote}`) +
@@ -255,8 +299,24 @@ export function reviewDecision(
       : caveat
         ? caveat
         : `❌ ${labelOf(taken)} → ${best.label} (+${lossBB.toFixed(1)}BB, ${VERDICT_WORD[verdict]})`;
-  void o;
   return { ...partial, note: brilliant ?? describe(partial), situation, reasoning, justification };
+}
+
+/** 결정 목록 → 핸드 평가 (점수·정확도·한 줄 요약) */
+export function summarizeHand(handId: string, handNo: number, startedAt: number, decisions: DecisionReview[]): HandReview {
+  const lossBB = decisions.reduce((s, d) => s + d.lossBB, 0);
+  const severity = decisions.reduce((s, d) => s + d.severity, 0);
+  const worst = decisions.reduce<DecisionReview | null>((w, d) => (d.severity > (w?.severity ?? 0) ? d : w), null);
+  const score = decisions.length ? scoreOf(severity) : null;
+  const accuracy = decisions.length ? decisions.reduce((s, d) => s + d.accuracy, 0) / decisions.length : null;
+  let headline: string;
+  if (!decisions.length) headline = '결정 없음';
+  else if (worst && worst.severity >= 0.25) headline = `${STREET_KO[worst.street]} ${worst.takenLabel} · ${VERDICT_WORD[worst.verdict]} −${worst.lossBB.toFixed(1)}BB`;
+  else {
+    const star = decisions.find((d) => d.verdict === 'brilliant') ?? decisions.find((d) => d.verdict === 'best' && d.taken.kind !== 'check');
+    headline = star ? `${STREET_KO[star.street]} ${star.takenLabel} · ${VERDICT_WORD[star.verdict]}` : '모두 최선에 가까움 ✅';
+  }
+  return { handId, handNo, startedAt, decisions, lossBB, severity, score, accuracy, worst, headline };
 }
 
 /** 핸드 점수: 100에서 결정별 심각도 합 × 15를 뺀다. 실수(1.0) 하나 = 85점, 큰 실수(2.5) = 63점 */
@@ -282,19 +342,5 @@ export function reviewHand(rec: HandRecord, opts: ReviewOptions = {}): HandRevie
     m = applyAction(m, a.seat, toAction(a)).state;
   });
 
-  const lossBB = decisions.reduce((s, d) => s + d.lossBB, 0);
-  const severity = decisions.reduce((s, d) => s + d.severity, 0);
-  const worst = decisions.reduce<DecisionReview | null>((w, d) => (d.severity > (w?.severity ?? 0) ? d : w), null);
-  const score = decisions.length ? scoreOf(severity) : null;
-  const accuracy = decisions.length ? decisions.reduce((s, d) => s + d.accuracy, 0) / decisions.length : null;
-
-  let headline: string;
-  if (!decisions.length) headline = '결정 없음';
-  else if (worst && worst.severity >= 0.25) headline = `${STREET_KO[worst.street]} ${worst.takenLabel} · ${VERDICT_WORD[worst.verdict]} −${worst.lossBB.toFixed(1)}BB`;
-  else {
-    const star = decisions.find((d) => d.verdict === 'brilliant') ?? decisions.find((d) => d.verdict === 'best' && d.taken.kind !== 'check');
-    headline = star ? `${STREET_KO[star.street]} ${star.takenLabel} · ${VERDICT_WORD[star.verdict]}` : '모두 최선에 가까움 ✅';
-  }
-
-  return { handId: rec.id, handNo: rec.handNo, startedAt: rec.startedAt, decisions, lossBB, severity, score, accuracy, worst, headline };
+  return summarizeHand(rec.id, rec.handNo, rec.startedAt, decisions);
 }

@@ -1,4 +1,5 @@
-import type { HandRecord, MatchRecord } from '../records';
+import type { MatchRecord } from '../records';
+import type { StatHand } from './types';
 
 // 일별/주별/월별 집계. 기준은 실행 환경의 로컬 시간대(한국이면 KST).
 // 주는 ISO 8601: 월요일 시작, 그 주의 목요일이 속한 해가 주의 연도.
@@ -47,7 +48,7 @@ export function bucketOf(ts: number, unit: PeriodUnit): { key: string; label: st
   return { key: `${y}-W${pad(w)}`, label: `${monday.getMonth() + 1}/${monday.getDate()}주`, start: monday.getTime() };
 }
 
-export function aggregateByPeriod(hands: readonly HandRecord[], matches: readonly MatchRecord[], unit: PeriodUnit): PeriodBucket[] {
+export function aggregateByPeriod(hands: readonly StatHand[], matches: readonly MatchRecord[], unit: PeriodUnit): PeriodBucket[] {
   const buckets = new Map<string, PeriodBucket>();
   const get = (ts: number) => {
     const b = bucketOf(ts, unit);

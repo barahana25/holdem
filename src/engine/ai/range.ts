@@ -56,7 +56,10 @@ export const handPercentile = (a: Card, b: Card): number => PERCENTILE[a * 52 + 
  * 프리플랍 레이즈·리레이즈가 가장 큰 신호이고, 플랍 이후 공격도 조금씩 좁힌다.
  * aggression: 상대가 평소 공격적이면(학습값) 덜 좁힌다.
  */
-export function estimateRangeTop(log: readonly LoggedAction[], oppSeat: Seat, aggression = 0.3): number {
+/** 레인지 추정이 읽는 행동 기록 (1대1·다인원 공통, 좌석은 숫자) */
+export type RangeLog = readonly (Omit<LoggedAction, 'seat'> & { seat: number })[];
+
+export function estimateRangeTop(log: RangeLog, oppSeat: number, aggression = 0.3): number {
   let top = 1;
   let preflopRaises = 0;
   for (const a of log) {
@@ -123,4 +126,53 @@ export function equityVsRange(hero: Card[], board: Card[], rangeTop: number, sam
     n++;
   }
   return n ? score / n : 0.5;
+}
+
+/**
+ * 다인원: 상대마다 레인지가 다를 때의 승률 (D-037). 상대별로 기각 표집하고, 가장 강한 상대와 비교한다.
+ * 여러 명과 비기면 무승부 1회로 센다 (근사).
+ */
+export function equityVsRanges(hero: Card[], board: Card[], tops: readonly number[], samples: number, rng: Rng): number {
+  if (tops.length === 1) return equityVsRange(hero, board, tops[0]!, samples, rng);
+  const rest = remainingCards([...hero, ...board]);
+  const len = rest.length;
+  const k = tops.length;
+  const hb = new Int32Array(7);
+  const vbs = Array.from({ length: k }, () => new Int32Array(7));
+  hb[0] = hero[0]!;
+  hb[1] = hero[1]!;
+  board.forEach((c, i) => {
+    hb[2 + i] = c;
+    for (const vb of vbs) vb[2 + i] = c;
+  });
+  const need = 2 * k + (5 - board.length);
+  let score = 0;
+  let n = 0;
+  let tries = 0;
+  outer: while (n < samples && tries < samples * 30) {
+    tries++;
+    for (let i = 0; i < need; i++) {
+      const j = i + rng.int(len - i);
+      const t = rest[i]!;
+      rest[i] = rest[j]!;
+      rest[j] = t;
+    }
+    for (let o = 0; o < k; o++) {
+      const v0 = rest[2 * o]!;
+      const v1 = rest[2 * o + 1]!;
+      if (handPercentile(v0, v1) < 1 - tops[o]! && rng.next() > 0.12) continue outer;
+      vbs[o]![0] = v0;
+      vbs[o]![1] = v1;
+    }
+    for (let i = board.length, p = 2 * k; i < 5; i++, p++) {
+      hb[2 + i] = rest[p]!;
+      for (const vb of vbs) vb[2 + i] = rest[p]!;
+    }
+    const h = evaluateFast(hb, 7);
+    let best = 0;
+    for (const vb of vbs) best = Math.max(best, evaluateFast(vb, 7));
+    score += h > best ? 1 : h === best ? 0.5 : 0;
+    n++;
+  }
+  return n ? score / n : 1 / (k + 1);
 }

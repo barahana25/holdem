@@ -1,4 +1,4 @@
-import type { HandRecord } from '../records';
+import type { StatHand } from './types';
 import { comboCount, STARTING_HAND_GRID } from '../startingHands';
 
 // 169 시작핸드 히트맵 (D-020): 발생 빈도, 이론 승률(프리플랍 계산값 평균), 실제 결과
@@ -20,7 +20,7 @@ export interface HeatCell {
   edge: number | null;
 }
 
-export function buildHeatmap(hands: readonly HandRecord[]): HeatCell[][] {
+export function buildHeatmap(hands: readonly StatHand[]): HeatCell[][] {
   const acc = new Map<string, { count: number; eq: number; win: number; delta: number }>();
   for (const h of hands) {
     const a = acc.get(h.startingHand) ?? { count: 0, eq: 0, win: 0, delta: 0 };

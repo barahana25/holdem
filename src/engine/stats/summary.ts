@@ -1,4 +1,5 @@
-import type { HandRecord, MatchRecord } from '../records';
+import type { MatchRecord } from '../records';
+import type { StatHand } from './types';
 
 // 누적 전적 (architecture.md 4.6). 입력은 기록 배열, 출력은 화면용 숫자.
 
@@ -14,7 +15,7 @@ export interface Summary {
 
 const ratio = (a: number, b: number) => (b > 0 ? a / b : 0);
 
-export function summarize(hands: readonly HandRecord[], matches: readonly MatchRecord[]): Summary {
+export function summarize(hands: readonly StatHand[], matches: readonly MatchRecord[]): Summary {
   const finished = matches.filter((m) => m.result === 'win' || m.result === 'loss');
   const wins = finished.filter((m) => m.result === 'win').length;
 

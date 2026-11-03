@@ -10,6 +10,8 @@ export interface EquityStartRequest {
   mode: 'player' | 'exact';
   hero: Card[];
   villain?: Card[];
+  /** 플레이어 시점의 무작위 상대 수 (다인원, 기본 1) */
+  opponents?: number;
   board: Card[];
   /** 몬테카를로 최대 시행 수 */
   maxIterations?: number;

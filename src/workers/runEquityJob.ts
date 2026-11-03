@@ -36,7 +36,7 @@ export async function runEquityJob(
   }
 
   const max = req.maxIterations ?? 20_000;
-  const mc = new MonteCarlo({ hero: req.hero, board: req.board, villain: req.villain, seed: req.seed });
+  const mc = new MonteCarlo({ hero: req.hero, board: req.board, villain: req.villain, opponents: req.villain ? 1 : req.opponents, seed: req.seed });
   let n = 0;
   while (n < max) {
     const chunk = Math.min(MC_CHUNK, max - n);

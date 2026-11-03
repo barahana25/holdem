@@ -120,7 +120,7 @@ export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; def
               <b>
                 {d.lossBB.toFixed(2)}BB · 팟의 {pct(d.lossPot, 0)}
               </b>
-              {d.street !== 'preflop' && (
+              {d.street !== 'preflop' && d.oppAhead !== null && (
                 <>
                   <span>실제</span>
                   <b className="muted">{d.oppAhead ? '상대 우위' : '내 우위'} (판정 무관)</b>

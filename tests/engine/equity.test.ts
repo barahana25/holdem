@@ -127,3 +127,25 @@ describe('몬테카를로', () => {
     expect(se1 / se4).toBeLessThan(2.15);
   });
 });
+
+describe('다인원 몬테카를로', () => {
+  it('상대가 많을수록 승률이 떨어진다 (AA: 1명 85%, 4명 ~56%, 9명 ~31%)', async () => {
+    const { monteCarloEquity } = await import('../../src/engine/equity');
+    const { parseCards } = await import('../../src/engine/cards');
+    const aa = parseCards('As Ah');
+    const e = (k: number) => monteCarloEquity({ hero: aa, board: [], opponents: k, seed: `mo${k}`, iterations: 30_000 }).equity;
+    const [e1, e4, e9] = [e(1), e(4), e(9)];
+    expect(e1).toBeGreaterThan(0.83);
+    expect(e1).toBeLessThan(0.87);
+    expect(e4).toBeGreaterThan(0.52);
+    expect(e4).toBeLessThan(0.6);
+    expect(e9).toBeGreaterThan(0.28);
+    expect(e9).toBeLessThan(0.36);
+  });
+
+  it('opponents와 villain을 함께 주면 오류', async () => {
+    const { MonteCarlo } = await import('../../src/engine/equity');
+    const { parseCards } = await import('../../src/engine/cards');
+    expect(() => new MonteCarlo({ hero: parseCards('As Ah'), board: [], villain: parseCards('Ks Kh'), opponents: 2 })).toThrow();
+  });
+});

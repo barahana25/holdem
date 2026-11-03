@@ -66,8 +66,8 @@ export interface DecisionReview {
   reasoning: string;
   /** 정당성 판정 문장: "정당한 선택" 또는 "X 대신 Y가 nBB 더 좋았다" */
   justification: string;
-  /** 결과 참고: 그 시점에 실제 상대 패가 내 패보다 강했는가 (판정에는 쓰지 않는다) */
-  oppAhead: boolean;
+  /** 결과 참고: 그 시점에 실제 상대 패가 내 패보다 강했는가 (판정에는 쓰지 않는다). 다인원에서 상대 카드를 모르면 null */
+  oppAhead: boolean | null;
 }
 
 export interface HandReview {
