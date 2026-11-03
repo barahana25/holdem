@@ -14,6 +14,13 @@ describe('서버 입력 검증 (외부 공개)', () => {
     expect(parseClientMessage('{"type":"settings","settings":{"showEquity":true,"showCoach":false}}')).toEqual({ type: 'settings', settings: { showEquity: true, showCoach: false } });
   });
 
+  it('칩 선물 메시지: 좌석 0~9, 양의 정수 금액만', () => {
+    expect(parseClientMessage(JSON.stringify({ type: 'donate', seat: 2, amount: 500 }))).toEqual({ type: 'donate', seat: 2, amount: 500 });
+    for (const bad of [{ seat: -1, amount: 1 }, { seat: 10, amount: 1 }, { seat: 1, amount: 0 }, { seat: 1, amount: 1.5 }, { seat: '1', amount: 5 }, { seat: 1, amount: '5' }]) {
+      expect(parseClientMessage(JSON.stringify({ type: 'donate', ...bad }))).toBeNull();
+    }
+  });
+
   it('모양이 틀린 메시지는 거절', () => {
     for (const bad of [
       'not json',

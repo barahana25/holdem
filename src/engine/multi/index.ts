@@ -3,6 +3,8 @@ export {
   applyMultiAction,
   computePots,
   createMultiMatch,
+  donateMinKeep,
+  donateMulti,
   getMultiLegal,
   leaveMulti,
   type MMatchOptions,

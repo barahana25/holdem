@@ -35,10 +35,11 @@ export interface MVChips {
 
 export interface MBadge {
   text: string;
-  kind: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'blind' | 'win' | 'allin' | 'out';
+  kind: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'blind' | 'win' | 'allin' | 'out' | 'gift';
 }
 
-export type MLogEntry = { kind: 'street'; text: string } | { kind: 'act'; seat: number; text: string; tone: MBadge['kind'] };
+/** target: 행동의 상대 좌석 (칩 선물의 받는 사람) */
+export type MLogEntry = { kind: 'street'; text: string } | { kind: 'act'; seat: number; text: string; tone: MBadge['kind']; target?: number };
 
 export interface MVisualState {
   n: number;
@@ -105,7 +106,7 @@ export function expandMultiEvents(events: readonly MEvent[], opts: { spectator?:
 const BASE_MS: Record<string, number> = {
   shuffle: 800, cleanup: 600, revealMine: 380, handStart: 600, blind: 320, hole: 90,
   action: 480, fold: 520, betReturned: 420, collect: 480, burn: 200, street: 280,
-  showdown: 1500, award: 1200, handEnd: 150, playerOut: 300, matchEnd: 0,
+  showdown: 1500, award: 1200, handEnd: 150, playerOut: 300, matchEnd: 0, donate: 900,
 };
 
 export function multiStepDuration(step: MVisualStep): number {
@@ -298,6 +299,13 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
     case 'matchEnd':
       v.matchWinner = e.winner;
       return v;
+    case 'donate':
+      // 칩 선물 (D-041): 준 사람 자리에서 받는 사람 자리로 칩이 날아간다
+      v.stacks = e.stacks.slice();
+      v.chips = [...v.chips, { id: id('gift'), amount: e.amount, from: seatLoc(e.from), loc: seatLoc(e.to) }];
+      v.badges[e.to] = { text: `💸 +${won(e.amount)}`, kind: 'gift' };
+      v.log = [...v.log, { kind: 'act', seat: e.from, text: `💸 ${won(e.amount)} 선물 →`, tone: 'gift', target: e.to }];
+      return v;
   }
 }
 
@@ -325,6 +333,8 @@ export function multiSoundsForStep(step: MVisualStep, prev: MVisualState): Sound
           return e.allIn && e.amount > 0 ? ['allin'] : e.kind === 'fold' ? ['swish'] : e.kind === 'check' ? ['check'] : ['chip'];
         case 'collect':
           return prev.bets.some((b) => b > 0) ? ['collect'] : [];
+        case 'donate':
+          return ['chip'];
         case 'showdown':
           return ['flip'];
         case 'award':

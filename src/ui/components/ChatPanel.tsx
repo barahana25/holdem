@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { CHAT_MAX, REACTIONS } from '../../online/protocol';
 import { useOnline } from '../../store/onlineStore';
@@ -21,9 +22,9 @@ export function ChatPanel() {
       <div className="chat-log" ref={box}>
         {chat.length === 0 && <div className="muted small">인사를 건네 보세요 👋</div>}
         {chat.map((c) => (
-          <div key={c.id} className="chat-line">
+          <motion.div key={c.id} className={`chat-line${c.from === '💸' ? ' sys' : ''}`} initial={{ opacity: 0, x: -14, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ type: 'spring', duration: 0.4, bounce: 0.3 }}>
             <b>{c.from}</b> {c.text}
-          </div>
+          </motion.div>
         ))}
       </div>
       <div className="reactions">

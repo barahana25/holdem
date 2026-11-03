@@ -27,6 +27,7 @@ export function ActionLog({ log, title = '행동 로그', who = (s) => (s === 0 
             <div key={i} className={`log-act tone-${e.tone}`}>
               <span className={`who who-${e.seat === 0 ? 0 : 1}`}>{who(e.seat)}</span>
               {e.text}
+              {'target' in e && e.target !== undefined && <span className={`who who-${e.target === 0 ? 0 : 1}`}>{who(e.target)}</span>}
             </div>
           ),
         )}

@@ -303,6 +303,38 @@ export function leaveMulti(match: MMatchState, seat: number): MStepResult {
   return { state: m, events };
 }
 
+/** 선물한 뒤 남겨야 하는 최소 스택 (다음 핸드의 빅 블라인드) — 0이 되면 탈락도 아니고 참가도 못 하는 상태가 생긴다 */
+export function donateMinKeep(match: MMatchState): number {
+  return blindsFor(match.config, match.handNo + 1).bb;
+}
+
+/**
+ * 칩 선물 (D-041): from이 to에게 amount를 준다. 게임 안의 칩 총량은 그대로다.
+ * 핸드 사이에는 언제나, 핸드 중에는 두 사람 모두 그 핸드에 살아 있지 않을 때만 (살아 있는 스택을 바꾸면 올인·사이드 팟이 틀어진다).
+ */
+export function donateMulti(match: MMatchState, from: number, to: number, amount: number): MStepResult {
+  if (match.winner !== null) throw new Error('이미 끝난 매치다');
+  if (from === to) throw new Error('자신에게는 줄 수 없다');
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('금액이 잘못됐다');
+  for (const s of [from, to]) {
+    if (!Number.isInteger(s) || s < 0 || s >= match.n) throw new Error('없는 좌석이다');
+    if (match.out[s] || match.left[s]) throw new Error('탈락했거나 나간 사람이다');
+  }
+  const h = match.hand;
+  const inProgress = !!h && !h.result;
+  if (inProgress) {
+    for (const s of [from, to]) if (live(h, s)) throw new Error('핸드에 참가 중인 사람은 폴드한 뒤에만 가능하다');
+  }
+  const stacks = (inProgress ? h.stacks : match.stacks).slice();
+  const keep = donateMinKeep(match);
+  if (stacks[from]! - amount < keep) throw new Error(`최소 ${keep}은 남겨야 한다`);
+  stacks[from]! -= amount;
+  stacks[to]! += amount;
+  // 핸드 사이에는 match.stacks가 기준, 핸드 중에는 hand.stacks가 기준(끝나면 finish가 복사한다)
+  const state: MMatchState = inProgress ? { ...match, hand: { ...cloneHand(h), stacks } } : { ...match, stacks };
+  return { state, events: [{ t: 'donate', from, to, amount, stacks: stacks.slice() }] };
+}
+
 /** 콜되지 않은 초과분: 가장 많이 건 사람이 두 번째보다 더 건 만큼 돌려준다 */
 function returnUncalled(h: MHandState, events: MEvent[]): void {
   const order = h.bets.map((b, s) => [b, s] as const).sort((x, y) => y[0] - x[0]);

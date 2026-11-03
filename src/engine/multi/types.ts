@@ -68,6 +68,8 @@ export type MEvent =
   | { t: 'award'; pots: MPotAward[]; won: number[]; stacks: number[] }
   | { t: 'handEnd'; result: MHandResult }
   | { t: 'playerOut'; seat: number; reason: 'busted' | 'left' }
+  /** 칩 선물 (D-041): from이 to에게 amount를 준다. stacks = 준 뒤의 스택 */
+  | { t: 'donate'; from: number; to: number; amount: number; stacks: number[] }
   | { t: 'matchEnd'; winner: number };
 
 export interface MHandState {

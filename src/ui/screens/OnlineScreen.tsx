@@ -291,6 +291,66 @@ function PreActions({ v }: { v: MVisualState }) {
   );
 }
 
+/** 칩 선물 (D-041): 받는 사람과 금액을 골라 보낸다. 핸드 중에는 두 사람 모두 폴드했을 때만 (서버가 다시 확인한다) */
+function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
+  const donate = useOnline((s) => s.donate);
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState<number | null>(null);
+  const [amount, setAmount] = useState('');
+  const myStack = v.stacks[0] ?? 0;
+  const max = Math.max(0, myStack - v.bb);
+  const liveInHand = (s: number) => v.handNo > 0 && !v.result && v.inHand[s] && !v.folded[s];
+  const targets = names.map((_, s) => s).filter((s) => s !== 0 && !v.out[s]);
+  const chosen = to !== null && targets.includes(to) ? to : (targets[0] ?? null);
+  const n = Number(amount.replace(/[^\d]/g, ''));
+  const blocked = liveInHand(0) ? '내가 핸드에 참가 중 — 폴드한 뒤에 보낼 수 있습니다' : chosen !== null && liveInHand(chosen) ? `${names[chosen]} 님이 핸드에 참가 중 — 핸드가 끝나면 보낼 수 있습니다` : null;
+  const ok = chosen !== null && !blocked && Number.isSafeInteger(n) && n > 0 && n <= max;
+  if (!open) {
+    return (
+      <button className="chip-btn" onClick={() => setOpen(true)} disabled={targets.length === 0 || max <= 0} title="내 칩을 다른 사람에게 줍니다">
+        💸 칩 선물
+      </button>
+    );
+  }
+  return (
+    <form
+      className="donate-box"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok || chosen === null) return;
+        donate(chosen, n);
+        setAmount('');
+        setOpen(false);
+      }}
+    >
+      <span className="donate-title">💸 칩 선물</span>
+      <select value={chosen ?? ''} onChange={(e) => setTo(Number(e.target.value))} aria-label="받는 사람">
+        {targets.map((s) => (
+          <option key={s} value={s}>
+            {names[s]} ({won(v.stacks[s] ?? 0)})
+          </option>
+        ))}
+      </select>
+      <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder={`금액 (최대 ${won(max)})`} aria-label="선물 금액" />
+      <div className="presets">
+        {[
+          { label: '5BB', n: v.bb * 5 },
+          { label: '10BB', n: v.bb * 10 },
+          { label: '¼', n: Math.floor(myStack / 4) },
+          { label: '½', n: Math.floor(myStack / 2) },
+        ].map((p) => (
+          <button key={p.label} type="button" className="chip-btn" disabled={p.n <= 0 || p.n > max} onClick={() => setAmount(String(Math.min(p.n, max)))}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <button className="btn small-btn primary" disabled={!ok}>보내기</button>
+      <button type="button" className="chip-btn" onClick={() => setOpen(false)}>닫기</button>
+      {blocked && <span className="small muted donate-hint">{blocked}</span>}
+    </form>
+  );
+}
+
 function Game({ active }: { active: boolean }) {
   const s = useOnline();
   const autoMuck = useSettings((x) => x.autoMuck);
@@ -344,7 +404,7 @@ function Game({ active }: { active: boolean }) {
           <button className="chip-btn" onClick={s.leave}>나가기</button>
         </div>
         <div className="table-wrap">
-          <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline ?? null} hero={s.spectator ? null : 0} reactions={s.reactions} />
+          <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline ?? null} hero={s.spectator ? null : 0} reactions={s.reactions} bubbles={s.bubbles} />
           {s.phase === 'matchOver' && v.matchWinner !== null && (
             <div className="overlay">
               <div className={`overlay-card ${v.matchWinner === 0 && !s.spectator ? 'win' : 'lose'}`}>
@@ -364,13 +424,14 @@ function Game({ active }: { active: boolean }) {
         ) : (
           <>
             {canPre && <PreActions v={v} />}
-            {canShow && (
-              <div className="pre-actions">
+            <div className="pre-actions util-row">
+              {canShow && (
                 <button className="btn small-btn" onClick={s.show}>
                   🃏 내 카드 보여주기
                 </button>
-              </div>
-            )}
+              )}
+              {v.handNo > 0 && <DonateBox v={v} names={s.names} />}
+            </div>
             <BetControls legal={legal} situation={situation} onAct={s.act} active={active} waitingText={waiting} />
           </>
         )}

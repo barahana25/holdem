@@ -99,6 +99,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const action = parseAction(m.action);
       return action ? { type: 'act', action } : null;
     }
+    case 'donate':
+      return typeof m.seat === 'number' && Number.isInteger(m.seat) && m.seat >= 0 && m.seat < 10 && typeof m.amount === 'number' && Number.isSafeInteger(m.amount) && m.amount > 0
+        ? { type: 'donate', seat: m.seat, amount: m.amount }
+        : null;
     case 'leave':
       return { type: 'leave' };
     default:

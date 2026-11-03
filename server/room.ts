@@ -6,6 +6,7 @@ import {
   applyMultiAction,
   buildMultiHandRecord,
   createMultiMatch,
+  donateMulti,
   getMultiLegal,
   leaveMulti,
   type MEvent,
@@ -17,6 +18,7 @@ import {
 import { randomSeed } from '../src/engine/rng';
 import {
   type BotDifficulty,
+  DONATE_INTERVAL_MS,
   HIDDEN_CARD,
   MAX_PLAYERS,
   NEXT_HAND_MS,
@@ -54,6 +56,7 @@ interface Member {
   /** 쇼다운에서 진 패 자동 숨김 */
   autoMuck: boolean;
   lastChat: number;
+  lastDonate: number;
 }
 
 /** 타이머를 테스트에서 바꿔 끼울 수 있게 */
@@ -181,7 +184,7 @@ export class Room {
         return password === null ? '비밀번호가 필요한 방입니다' : '비밀번호가 틀렸습니다';
       }
     }
-    const m: Member = { client, token: randomBytes(16).toString('hex'), connected: true, graceTimer: null, bot: null, autoMuck: true, lastChat: 0 };
+    const m: Member = { client, token: randomBytes(16).toString('hex'), connected: true, graceTimer: null, bot: null, autoMuck: true, lastChat: 0, lastDonate: 0 };
     this.members.push(m);
     this.fixHost();
     client.send({ type: 'joined', roomId: this.id, token: m.token });
@@ -264,7 +267,7 @@ export class Room {
     if (this.members.length >= MAX_PLAYERS) return client.send({ type: 'error', message: '자리가 없습니다' });
     const k = ++this.botCount;
     const name = `🤖 ${DIFFICULTY[difficulty].label} ${k}`;
-    this.members.push({ client: { name, send: () => {} }, token: '', connected: true, graceTimer: null, bot: createMultiAI(difficulty, `${this.id}/bot/${k}`), autoMuck: true, lastChat: 0 });
+    this.members.push({ client: { name, send: () => {} }, token: '', connected: true, graceTimer: null, bot: createMultiAI(difficulty, `${this.id}/bot/${k}`), autoMuck: true, lastChat: 0, lastDonate: 0 });
     this.broadcastRoom();
   }
 
@@ -508,6 +511,41 @@ export class Room {
       this.apply(seat, action);
     } catch (e) {
       client.send({ type: 'error', message: `허용되지 않는 행동: ${(e as Error).message ?? String(e)}` });
+    }
+  }
+
+  /** 엔진 흐름(차례·타이머)을 바꾸지 않는 이벤트를 모두에게 알린다. 차례인 사람의 view는 그대로 다시 보낸다 */
+  private announce(events: MEvent[]): void {
+    this.handEvents.push(...events);
+    const m = this.match!;
+    const h = m.hand;
+    this.seats.forEach((x, s) => {
+      if (!x || x.bot) return;
+      const view = h && h.toAct === s && !h.result ? rotateView(toMultiView(m, s), s) : null;
+      x.client.send({ type: 'events', events: this.viewFor(events, s), view });
+    });
+    for (const x of this.spectators()) x.client.send({ type: 'events', events: this.viewFor(events, null), view: null });
+  }
+
+  /** 칩 선물 (D-041): 내 시점 좌석 → 실제 좌석으로 바꿔 엔진에 맡긴다 */
+  donate(client: Client, displaySeat: number, amount: number): void {
+    const m = this.memberOf(client);
+    const seat = m ? this.seatOf(m) : -1;
+    const match = this.match;
+    if (!m || this.status !== 'playing' || seat < 0 || !match) return client.send({ type: 'error', message: '게임 중에 자리에 앉아 있어야 합니다' });
+    const now = this.clock.now();
+    if (now - m.lastDonate < DONATE_INTERVAL_MS) return;
+    const n = match.n;
+    if (displaySeat < 0 || displaySeat >= n) return client.send({ type: 'error', message: '없는 좌석입니다' });
+    const to = (displaySeat + seat) % n;
+    if (!this.seats[to]) return client.send({ type: 'error', message: '나간 사람입니다' });
+    try {
+      const r = donateMulti(match, seat, to, amount);
+      m.lastDonate = now;
+      this.match = r.state;
+      this.announce(r.events);
+    } catch (e) {
+      client.send({ type: 'error', message: `선물할 수 없습니다: ${(e as Error).message ?? String(e)}` });
     }
   }
 

@@ -230,6 +230,9 @@ wss.on('connection', (ws: WebSocket) => {
       case 'start':
         if (room && client) room.start(client);
         break;
+      case 'donate':
+        if (room && client) room.donate(client, msg.seat, msg.amount);
+        break;
       case 'act':
         if (room && client) room.act(client, msg.action);
         break;

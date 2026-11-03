@@ -71,7 +71,7 @@ function TurnClock({ deadline }: { deadline: number }) {
   );
 }
 
-function SeatBox({ v, seat, name, turn, deadline, hero, reaction }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; hero: number | null; reaction?: { emoji: string; id: number } }) {
+function SeatBox({ v, seat, name, turn, deadline, hero, reaction, bubble }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; hero: number | null; reaction?: { emoji: string; id: number }; bubble?: { text: string; id: number } }) {
   const p = seatPos(seat, v.n);
   const badge = v.badges[seat];
   const isWinner = !!v.result && (v.result.won[seat] ?? 0) > 0;
@@ -90,13 +90,27 @@ function SeatBox({ v, seat, name, turn, deadline, hero, reaction }: { v: MVisual
   return (
     <div className={cls} style={{ left: p.x, top: p.y }}>
       <div className="mseat-name">{seat === hero ? `${name} (나)` : name}</div>
-      <AnimatePresence>
-        {reaction && (
-          <motion.div key={reaction.id} className="reaction-bubble" initial={{ opacity: 0, y: 6, scale: 0.6 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }}>
-            {reaction.emoji}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div className="seat-float">
+        <AnimatePresence>
+          {bubble && (
+            <motion.div
+              key={`c${bubble.id}`}
+              className="chat-bubble"
+              initial={{ opacity: 0, y: 14, scale: 0.7 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, scale: 0.9 }}
+              transition={{ type: 'spring', duration: 0.45, bounce: 0.45 }}
+            >
+              {bubble.text}
+            </motion.div>
+          )}
+          {reaction && (
+            <motion.div key={`r${reaction.id}`} className="reaction-bubble" initial={{ opacity: 0, y: 6, scale: 0.6 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }}>
+              {reaction.emoji}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
       <div className="mseat-stack">
         <AnimatedNumber value={v.stacks[seat] ?? 0} />
       </div>
@@ -146,6 +160,7 @@ export function MultiTable({
   deadline = null,
   hero = 0,
   reactions = {},
+  bubbles = {},
 }: {
   visual: MVisualState;
   names: string[];
@@ -153,6 +168,7 @@ export function MultiTable({
   deadline?: number | null;
   hero?: number | null;
   reactions?: Record<number, { emoji: string; id: number }>;
+  bubbles?: Record<number, { text: string; id: number }>;
 }) {
   const speed = useSettings((s) => s.animSpeed);
   const counts: Record<string, number> = {};
@@ -198,7 +214,7 @@ export function MultiTable({
         </motion.div>
       )}
       {Array.from({ length: v.n }, (_, s) => (
-        <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} hero={hero} reaction={reactions[s]} />
+        <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} hero={hero} reaction={reactions[s]} bubble={bubbles[s]} />
       ))}
       <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} names={names} spectator={hero === null} />}</AnimatePresence>
     </Stage>

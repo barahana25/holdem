@@ -264,6 +264,35 @@ describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
     expect(cs[1]!.last('react')).toMatchObject({ seat: 0, emoji: '🔥' });
   });
 
+  it('칩 선물: 내 시점 좌석으로 보내고, 모두 자기 시점으로 받고, 차례인 사람의 view는 유지된다', () => {
+    const { room, cs, clock } = setup(3);
+    const h = room.match!.hand!;
+    const actor = h.toAct!;
+    const giver = (actor + 1) % 3; // 차례가 아닌 사람 → 핸드에 살아 있어 거절
+    room.donate(cs[giver]!, 1, 500);
+    expect(cs[giver]!.last('error')?.message).toContain('선물할 수 없습니다');
+    // 핸드를 끝내고 선물: giver(실제) → 그 왼쪽 사람 = 내 시점 좌석 1
+    playOut(room, cs);
+    const before = room.match!.stacks.slice();
+    room.donate(cs[giver]!, 1, 500);
+    const to = (giver + 1) % 3;
+    expect(room.match!.stacks[giver]).toBe(before[giver]! - 500);
+    expect(room.match!.stacks[to]).toBe(before[to]! + 500);
+    // 각자 자기 시점으로 받는다
+    const ev = cs[to]!.events().at(-1)!;
+    expect(ev).toMatchObject({ t: 'donate', from: toDisplay(giver, to, 3), to: 0, amount: 500 });
+    // 연타는 무시
+    room.donate(cs[giver]!, 1, 500);
+    expect(room.match!.stacks[to]).toBe(before[to]! + 500);
+    clock.advance(1_100);
+    room.donate(cs[giver]!, 1, 500);
+    expect(room.match!.stacks[to]).toBe(before[to]! + 1_000);
+    // 다음 핸드는 바뀐 스택으로 시작한다
+    clock.advance(NEXT_HAND_MS);
+    const start = cs[to]!.events().filter((e) => e.t === 'handStart').at(-1)!;
+    expect(start.t === 'handStart' && start.stacks[0]).toBe(before[to]! + 1_000);
+  });
+
   it('폴드로 이긴 사람은 카드를 보여줄 수 있고, 폴드한 사람은 못 보여준다', () => {
     const { room, cs } = setup(3);
     // 모두 폴드 → BB 승리

@@ -17,6 +17,8 @@ export const NEXT_HAND_MS = 7_000;
 export const RECONNECT_GRACE_MS = 60_000;
 /** 채팅 한 줄 최대 길이 */
 export const CHAT_MAX = 120;
+/** 칩 선물 간격 (연타 방지) */
+export const DONATE_INTERVAL_MS = 1_000;
 /** 반응 이모지 (정해진 것만 보낼 수 있다) */
 export const REACTIONS = ['👍', '😂', '😱', '🔥', '😭', '👏', '🤔', '😎'] as const;
 export type Reaction = (typeof REACTIONS)[number];
@@ -70,6 +72,8 @@ export type ClientMessage =
   /** 방장: 게임 시작 (끝난 뒤에는 재대결) */
   | { type: 'start' }
   | { type: 'act'; action: Action }
+  /** 칩 선물 (D-041): seat = 내 시점의 좌석 */
+  | { type: 'donate'; seat: number; amount: number }
   | { type: 'leave' };
 
 export type ServerMessage =

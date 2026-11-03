@@ -6,6 +6,7 @@ import {
   applyMultiAction,
   computePots,
   createMultiMatch,
+  donateMulti,
   getMultiLegal,
   leaveMulti,
   type MEvent,
@@ -194,6 +195,52 @@ describe('다인원 엔진 — 퇴장', () => {
     m = leaveMulti(m, first).state;
     expect(m.hand!.folded[first]).toBe(true);
     expect(m.hand!.toAct).toBe((first + 1) % 4);
+  });
+});
+
+describe('다인원 엔진 — 칩 선물 (D-041)', () => {
+  it('핸드 사이: 스택이 옮겨지고 총량은 그대로, 다음 핸드는 바뀐 스택으로 시작한다', () => {
+    let m = startMultiHand(createMultiMatch(FLAT, 'gift', 3, { firstButton: 0 })).state;
+    // 모두 체크·콜로 핸드를 끝낸다
+    while (!m.hand!.result) m = play(m, [getMultiLegal(m.hand!).canCheck ? { type: 'check' } : { type: 'call' }]).m;
+    const before = m.stacks.slice();
+    const total = multiTotalChips(m);
+    const r = donateMulti(m, 0, 2, 1_500);
+    expect(r.events).toEqual([{ t: 'donate', from: 0, to: 2, amount: 1_500, stacks: [before[0]! - 1_500, before[1]!, before[2]! + 1_500] }]);
+    expect(multiTotalChips(r.state)).toBe(total);
+    const next = startMultiHand(r.state);
+    expect(next.state.hand!.stacksStart).toEqual(r.events[0]!.t === 'donate' ? r.events[0].stacks : []);
+  });
+
+  it('거절: 자기 자신, 빅 블라인드보다 적게 남기기, 0 이하, 핸드에 살아 있는 사람', () => {
+    const m0 = createMultiMatch(FLAT, 'gift2', 3, { firstButton: 0 });
+    expect(() => donateMulti(m0, 0, 0, 100)).toThrow();
+    expect(() => donateMulti(m0, 0, 1, 10_000 - 99)).toThrow(); // 100(BB)은 남겨야 한다
+    expect(donateMulti(m0, 0, 1, 10_000 - 100).state.stacks).toEqual([100, 19_900, 10_000]);
+    expect(() => donateMulti(m0, 0, 1, 0)).toThrow();
+    expect(() => donateMulti(m0, 0, 1, 2.5)).toThrow();
+    const m = startMultiHand(m0).state;
+    expect(() => donateMulti(m, 0, 1, 100)).toThrow(); // 둘 다 핸드에 살아 있다
+  });
+
+  it('핸드 중: 폴드한 두 사람 사이에만 가능하고, 핸드가 끝나면 그 스택이 유지된다', () => {
+    let m = startMultiHand(createMultiMatch(FLAT, 'gift3', 4, { firstButton: 0 })).state;
+    // 버튼 0 → UTG는 3? 4명: SB 1, BB 2, UTG 3, 그 다음 0. 처음 두 명(3, 0)이 폴드
+    const a = m.hand!.toAct!;
+    m = play(m, [{ type: 'fold' }]).m;
+    const b = m.hand!.toAct!;
+    m = play(m, [{ type: 'fold' }]).m;
+    expect(() => donateMulti(m, a, m.hand!.toAct!, 500)).toThrow(); // 받는 사람이 살아 있다
+    const total = multiTotalChips(m);
+    const r = donateMulti(m, a, b, 500);
+    m = r.state;
+    expect(m.hand!.stacks[a]).toBe(10_000 - 500);
+    expect(m.hand!.stacks[b]).toBe(10_000 + 500);
+    expect(multiTotalChips(m)).toBe(total);
+    while (!m.hand!.result) m = play(m, [getMultiLegal(m.hand!).canCheck ? { type: 'check' } : { type: 'call' }]).m;
+    expect(m.stacks[a]).toBe(10_000 - 500);
+    expect(m.stacks[b]).toBe(10_000 + 500);
+    expect(multiTotalChips(m)).toBe(total);
   });
 });
 

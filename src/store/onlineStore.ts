@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { won } from '../ui/format';
 import type { Card } from '../engine/cards';
 import type { Action, MLegal } from '../engine/multi';
 import type { MEvent, MultiHandRecord, MView } from '../engine/multi';
@@ -77,6 +78,8 @@ interface OnlineStore {
   chat: ChatLine[];
   /** 좌석별 최근 반응 (말풍선) */
   reactions: Record<number, { emoji: Reaction; id: number }>;
+  /** 좌석별 최근 채팅 (자리 위 말풍선, D-041) */
+  bubbles: Record<number, { text: string; id: number }>;
   /** 새로 얻은 업적 (알림 후 비운다) */
   achievements: string[];
   /** 이번 핸드에 내가 카드를 보여줬는가 */
@@ -92,6 +95,8 @@ interface OnlineStore {
   setPreAction(p: PreAction | null): void;
   sendChat(text: string): void;
   react(emoji: Reaction): void;
+  /** 칩 선물 (D-041): seat = 내 시점 좌석 */
+  donate(seat: number, amount: number): void;
   show(): void;
   setAutoMuck(on: boolean): void;
   addBot(difficulty: BotDifficulty): void;
@@ -223,7 +228,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     pumping = false;
     handDone = false;
     matchDone = false;
-    set({ visual: initialMultiVisual(n, stacks), view: null, turn: null, phase: 'animating', notice: null, preAction: null, shownSelf: false, reactions: {} });
+    set({ visual: initialMultiVisual(n, stacks), view: null, turn: null, phase: 'animating', notice: null, preAction: null, shownSelf: false, reactions: {}, bubbles: {} });
   }
 
   function onMessage(msg: ServerMessage) {
@@ -277,6 +282,11 @@ export const useOnline = create<OnlineStore>()((set, get) => {
           if (e.t === 'playerOut' && e.seat === 0 && e.reason === 'busted') finishMatchRecord('loss');
           if (e.t === 'matchEnd') finishMatchRecord(e.winner === 0 ? 'win' : 'loss');
         }
+        for (const e of msg.events) {
+          if (e.t !== 'donate') continue;
+          const names = get().names;
+          set((s) => ({ chat: [...s.chat.slice(-99), { id: ++chatId, from: '💸', seat: null, text: `${names[e.from] ?? '?'} → ${names[e.to] ?? '?'} ${won(e.amount)}`, at: Date.now() }] }));
+        }
         set({ view: msg.view });
         enqueue(msg.events);
         return;
@@ -291,9 +301,17 @@ export const useOnline = create<OnlineStore>()((set, get) => {
         queue.push({ kind: 'show', seat: msg.seat, cards: msg.cards as Card[] });
         void pump();
         return;
-      case 'chat':
-        set((s) => ({ chat: [...s.chat.slice(-99), { id: ++chatId, from: msg.from, seat: msg.seat, text: msg.text, at: msg.at }] }));
+      case 'chat': {
+        const id = ++chatId;
+        set((s) => ({ chat: [...s.chat.slice(-99), { id, from: msg.from, seat: msg.seat, text: msg.text, at: msg.at }] }));
+        // 게임 중이면 그 사람 자리 위에 말풍선 (D-041)
+        if (msg.seat !== null) {
+          const seat = msg.seat;
+          set((s) => ({ bubbles: { ...s.bubbles, [seat]: { text: msg.text, id } } }));
+          setTimeout(() => set((s) => (s.bubbles[seat]?.id === id ? { bubbles: Object.fromEntries(Object.entries(s.bubbles).filter(([k]) => Number(k) !== seat)) } : {})), 4500);
+        }
         return;
+      }
       case 'react': {
         if (msg.seat === null) {
           set((s) => ({ chat: [...s.chat.slice(-99), { id: ++chatId, from: msg.from, seat: null, text: msg.emoji, at: Date.now() }] }));
@@ -376,6 +394,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     preAction: null,
     chat: [],
     reactions: {},
+    bubbles: {},
     achievements: [],
     shownSelf: false,
     error: null,
@@ -406,6 +425,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     setPreAction: (p) => set({ preAction: p }),
     sendChat: (text) => client?.send({ type: 'chat', text }),
     react: (emoji) => client?.send({ type: 'react', emoji }),
+    donate: (seat, amount) => client?.send({ type: 'donate', seat, amount }),
     show() {
       if (get().shownSelf) return;
       client?.send({ type: 'show' });

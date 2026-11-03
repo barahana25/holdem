@@ -40,6 +40,8 @@ export function rotateEvent(e: MEvent, v: number, n: number): MEvent {
       return { ...e, result: rotateResult(e.result, v, n) };
     case 'matchEnd':
       return { ...e, winner: d(e.winner) };
+    case 'donate':
+      return { ...e, from: d(e.from), to: d(e.to), stacks: rotateArr(e.stacks, v) };
     default:
       return e;
   }
