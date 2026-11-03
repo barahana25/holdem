@@ -97,7 +97,7 @@ function SeatBox({ v, seat, name, turn, deadline }: { v: MVisualState; seat: num
       {turn && deadline && <TurnClock deadline={deadline} />}
       <AnimatePresence>
         {badge && (
-          <motion.div key={badge.text} className={`mbadge badge-${badge.kind === 'out' ? 'fold' : badge.kind}`} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+          <motion.div key={badge.text} className={`mbadge ${seat === 0 ? 'below' : p.x > 700 ? 'left' : 'right'} badge-${badge.kind === 'out' ? 'fold' : badge.kind}`} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
             {badge.text}
           </motion.div>
         )}
