@@ -97,7 +97,8 @@ export function OnlineScreen() {
           </button>
         </div>
         {(err ?? online?.error) && <p className="neg small">{err ?? online?.error}</p>}
-        <p className="muted small">개발 중에는 `npm run dev`가 클라이언트(5199)와 서버(5200)를 같이 띄웁니다. 같은 Wi-Fi의 다른 기기는 이 PC의 IP로 접속하면 됩니다.</p>
+        {location.port === '5199' && <p className="muted small">개발 모드: `npm run dev`가 클라이언트(5199)와 서버(5200)를 같이 띄웁니다.</p>}
+        <p className="muted small">친구에게 이 페이지 주소와 방 코드를 보내면 됩니다.</p>
       </section>
     </div>
   );

@@ -1,40 +1,75 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Seat } from '../src/engine/game';
-import { type ClientMessage, ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
+import { ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
 import { type Client, Room } from './room';
+import { parseClientMessage } from './validate';
 
-// 온라인 1대1 서버 (D-034): 방 만들기/입장 + 엔진 실행. 사용: npm run dev:server (개발) / tsx server/index.ts (배포, dist도 같이 서빙)
+// 온라인 1대1 서버 (D-034): 방 만들기/입장 + 엔진 실행. 사용: npm run dev:server (개발) / npm start (배포, dist도 같이 서빙)
+// 외부 공개용 보호 장치 (D-035): 메시지 크기·속도 제한, 입력 검증, 방 개수 상한, 끊긴 연결 정리
 
 const PORT = Number(process.env.PORT ?? ONLINE_PORT);
 const DIST = join(process.cwd(), 'dist');
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
+const MAX_ROOMS = 300;
+const MAX_MESSAGE_BYTES = 4 * 1024;
+/** 1초에 이보다 많이 보내면 끊는다 */
+const MAX_MESSAGES_PER_SEC = 20;
+const HEARTBEAT_MS = 30_000;
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
 
 const rooms = new Map<string, Room>();
 const newRoomId = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
 const http = createServer((req, res) => {
-  // 빌드 결과물이 있으면 정적 파일로 서빙 (없으면 개발 중: vite가 담당)
-  const url = (req.url ?? '/').split('?')[0]!;
+  const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  if (url === '/healthz') {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end(`ok rooms=${rooms.size}`);
+    return;
+  }
+  // 빌드 결과물을 정적 파일로 서빙. dist 밖으로 나가는 경로·없는 경로는 index.html (SPA)
   let file = normalize(join(DIST, url === '/' ? 'index.html' : url));
-  if (!file.startsWith(DIST)) file = join(DIST, 'index.html');
+  if (!file.startsWith(DIST + sep)) file = join(DIST, 'index.html');
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
   if (!existsSync(file)) {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end(`Hold'em Lab 온라인 서버 · 방 ${rooms.size}개`);
+    res.end(`Hold'em Lab 온라인 서버 · 방 ${rooms.size}개 (dist 없음: npm run build)`);
     return;
   }
-  res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+  const headers: Record<string, string> = {
+    'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  };
+  // 해시가 붙은 빌드 산출물은 오래 캐시, index.html은 매번 확인
+  headers['cache-control'] = file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache';
+  res.writeHead(200, headers);
   createReadStream(file).pipe(res);
 });
 
-const wss = new WebSocketServer({ server: http });
+const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES });
+const alive = new WeakMap<WebSocket, boolean>();
 
 wss.on('connection', (ws: WebSocket) => {
   let room: Room | null = null;
   let seat: Seat | null = null;
+  let windowStart = Date.now();
+  let count = 0;
+  alive.set(ws, true);
+  ws.on('pong', () => alive.set(ws, true));
+
   const send = (m: ServerMessage) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
   const leave = () => {
     if (room && seat !== null) {
@@ -46,29 +81,35 @@ wss.on('connection', (ws: WebSocket) => {
   };
 
   ws.on('message', (raw) => {
-    let msg: ClientMessage;
-    try {
-      msg = JSON.parse(String(raw)) as ClientMessage;
-    } catch {
-      return send({ type: 'error', message: '잘못된 메시지' });
+    // 속도 제한
+    const now = Date.now();
+    if (now - windowStart > 1000) {
+      windowStart = now;
+      count = 0;
     }
-    const name = 'name' in msg ? String(msg.name).slice(0, 16).trim() || '손님' : '';
-    const client: Client = { name, send };
+    if (++count > MAX_MESSAGES_PER_SEC) {
+      ws.close(1008, 'too many messages');
+      return;
+    }
+    const msg = parseClientMessage(String(raw));
+    if (!msg) return send({ type: 'error', message: '잘못된 메시지' });
     switch (msg.type) {
       case 'create': {
         leave();
+        if (rooms.size >= MAX_ROOMS) return send({ type: 'error', message: '서버에 방이 너무 많습니다. 잠시 뒤 다시 시도하세요' });
         let id = newRoomId();
         while (rooms.has(id)) id = newRoomId();
-        room = new Room(id);
-        rooms.set(id, room);
-        seat = room.join(client);
+        const r = new Room(id);
+        rooms.set(id, r);
+        room = r;
+        seat = r.join({ name: msg.name, send } satisfies Client);
         break;
       }
       case 'join': {
         leave();
-        const r = rooms.get(String(msg.roomId).toUpperCase());
+        const r = rooms.get(msg.roomId);
         if (!r) return send({ type: 'error', message: '그 코드의 방이 없습니다' });
-        const s = r.join(client);
+        const s = r.join({ name: msg.name, send } satisfies Client);
         if (s === null) return send({ type: 'error', message: '방이 꽉 찼습니다' });
         room = r;
         seat = s;
@@ -86,6 +127,23 @@ wss.on('connection', (ws: WebSocket) => {
     }
   });
   ws.on('close', leave);
+  ws.on('error', leave);
 });
 
-http.listen(PORT, () => console.log(`온라인 서버: http://localhost:${PORT}  (ws 동일 포트)`));
+// 응답 없는 연결 정리 (모바일 절전·네트워크 끊김으로 close가 안 오는 경우)
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (alive.get(ws) === false) {
+      ws.terminate();
+      continue;
+    }
+    alive.set(ws, false);
+    ws.ping();
+  }
+}, HEARTBEAT_MS);
+wss.on('close', () => clearInterval(heartbeat));
+
+http.listen(PORT, () => console.log(`Hold'em Lab 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
+
+// 배포 플랫폼의 종료 신호에 깔끔하게 내려간다
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => http.close(() => process.exit(0)));

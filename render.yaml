@@ -1,0 +1,12 @@
+# Render 블루프린트 (D-035): Node 웹 서비스 하나가 화면(dist)과 온라인 대전 WebSocket을 함께 처리한다.
+services:
+  - type: web
+    name: holdem-lab
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"

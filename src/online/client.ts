@@ -31,7 +31,8 @@ export class OnlineClient {
       const ws = new WebSocket(url);
       this.ws = ws;
       ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error('서버에 연결할 수 없습니다. npm run dev로 서버(5200)가 켜져 있는지 확인하세요.'));
+      ws.onerror = () =>
+        reject(new Error(location.port === '5199' ? '서버(5200)에 연결할 수 없습니다. npm run dev로 켜져 있는지 확인하세요.' : '서버에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요 (무료 서버는 깨어나는 데 30초쯤 걸립니다).'));
       ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMessage);
       ws.onclose = () => {
         if (this.ws === ws) {
