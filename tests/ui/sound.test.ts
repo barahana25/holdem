@@ -46,10 +46,12 @@ describe('효과음 매핑', () => {
       kind: 'engine',
       event: { t: 'action', seat: 0, street: 'flop', kind, amount, to: amount, allIn, potAfter: 1000 },
     });
-    expect(soundsForStep(act('fold', false, 0), base, base)).toEqual(['swish']);
-    expect(soundsForStep(act('check', false, 0), base, base)).toEqual(['check']);
-    expect(soundsForStep(act('call'), base, base)).toEqual(['chip']);
-    expect(soundsForStep(act('raise', true, 5000), base, base)).toEqual(['allin']);
+    // 효과음 + 행동 음성 (D-046)
+    expect(soundsForStep(act('fold', false, 0), base, base)).toEqual(['swish', 'sayFold']);
+    expect(soundsForStep(act('check', false, 0), base, base)).toEqual(['check', 'sayCheck']);
+    expect(soundsForStep(act('call'), base, base)).toEqual(['chip', 'sayCall']);
+    expect(soundsForStep(act('raise', true, 5000), base, base)).toEqual(['allin', 'sayAllin']);
+    expect(soundsForStep(act('raise'), base, base)).toEqual(['chip', 'sayRaise']);
   });
 
   it('블라인드 레벨이 오르는 핸드 시작에만 levelUp', () => {

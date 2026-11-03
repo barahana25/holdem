@@ -1,4 +1,5 @@
-import type { SoundName } from './sounds';
+import { isVoice, type SoundName, type VoiceName } from './sounds';
+import { speak } from './voice';
 
 // Web Audio 합성 효과음 (D-029). 외부 오디오 파일 없이 오실레이터·노이즈로 만든다.
 // 브라우저는 사용자 제스처 전에는 소리를 막으므로 첫 재생 때 AudioContext를 만들고 resume한다.
@@ -81,7 +82,7 @@ function clink(x: Ctx, t0: number, peak = 0.16) {
   burst(x, t0, 0.03, { freq: 5000, q: 2, peak: peak * 0.5 });
 }
 
-const SYNTH: Record<SoundName, (x: Ctx, t: number) => void> = {
+const SYNTH: Record<Exclude<SoundName, VoiceName>, (x: Ctx, t: number) => void> = {
   shuffle(x, t) {
     for (let i = 0; i < 11; i++) burst(x, t + i * 0.042, 0.035, { freq: 2300 + (i % 3) * 400, q: 1.5, peak: 0.09 });
     burst(x, t + 0.5, 0.09, { filter: 'lowpass', freq: 1200, peak: 0.12 });
@@ -143,13 +144,17 @@ const SYNTH: Record<SoundName, (x: Ctx, t: number) => void> = {
   },
 };
 
-/** 여러 소리를 동시에 (같은 단계에서 나온 소리는 순서대로 겹쳐 낸다) */
-export function playSounds(names: readonly SoundName[]): void {
+/** 여러 소리를 동시에 (같은 단계에서 나온 소리는 순서대로 겹쳐 낸다). voice: 행동 음성(D-046)도 낼지 */
+export function playSounds(names: readonly SoundName[], voice = true): void {
   if (!names.length) return;
   const x = context();
   if (!x) return;
   const t = x.c.currentTime + 0.01;
-  for (const n of names) SYNTH[n](x, t);
+  for (const n of names) {
+    if (isVoice(n)) {
+      if (voice) speak(n);
+    } else SYNTH[n](x, t);
+  }
 }
 
 export const playSound = (name: SoundName) => playSounds([name]);

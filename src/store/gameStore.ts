@@ -73,7 +73,7 @@ export const useGame = create<GameStore>()((set, get) => {
       const prev = get().visual;
       const visual = applyStep(prev, step);
       set({ visual });
-      if (useSettings.getState().sound) playSounds(soundsForStep(step, prev, visual));
+      if (useSettings.getState().sound) playSounds(soundsForStep(step, prev, visual), useSettings.getState().voice);
       onStepShown(step, visual);
       const ms = scaled(stepDuration(step), speed());
       if (ms > 0) await sleep(ms);

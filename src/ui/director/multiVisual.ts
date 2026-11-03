@@ -1,7 +1,7 @@
 import { type Card, formatCard } from '../../engine/cards';
 import type { MEvent, MHandResult, Street } from '../../engine/multi';
 import { HIDDEN_CARD } from '../../online/protocol';
-import type { SoundName } from '../sound/sounds';
+import { type SoundName, voiceFor } from '../sound/sounds';
 
 // 다인원 연출 감독 (D-037): 1대1 연출(visual.ts)과 같은 방식 — 엔진 이벤트를 한 단계씩 화면 상태에 반영하는 순수 함수.
 // 좌석은 "나 = 0"으로 회전된 번호. 남의 홀카드는 가려진 값(HIDDEN_CARD)으로 오고 쇼다운에서 실제 카드로 바뀐다.
@@ -376,8 +376,10 @@ export function multiSoundsForStep(step: MVisualStep, prev: MVisualState): Sound
           return e.seat === 0 ? ['deal'] : [];
         case 'blind':
           return ['chip'];
-        case 'action':
-          return e.allIn && e.amount > 0 ? ['allin'] : e.kind === 'fold' ? ['swish'] : e.kind === 'check' ? ['check'] : ['chip'];
+        case 'action': {
+          const say = voiceFor(e.kind, e.allIn && e.amount > 0);
+          return e.allIn && e.amount > 0 ? ['allin', say] : e.kind === 'fold' ? ['swish', say] : e.kind === 'check' ? ['check', say] : ['chip', say];
+        }
         case 'collect':
           return prev.bets.some((b) => b > 0) ? ['collect'] : [];
         case 'donate':

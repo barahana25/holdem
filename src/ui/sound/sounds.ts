@@ -1,5 +1,17 @@
 import type { VisualState, VisualStep } from '../director/visual';
 
+/** 행동 음성 문구 (D-046). 실제 발화는 voice.ts */
+export const VOICE_LINES = {
+  sayCall: '콜',
+  sayCheck: '체크',
+  sayFold: '폴드',
+  sayBet: '베팅',
+  sayRaise: '레이즈',
+  sayAllin: '올인!',
+} as const;
+export type VoiceName = keyof typeof VOICE_LINES;
+export const isVoice = (name: string): name is VoiceName => name in VOICE_LINES;
+
 // 연출 단계 → 효과음 이름 (순수 함수, Node에서 테스트). 실제 합성은 player.ts (D-029)
 
 export type SoundName =
@@ -18,7 +30,15 @@ export type SoundName =
   | 'turn' // 내 차례
   | 'levelUp' // 블라인드 상승
   | 'matchWin'
-  | 'matchLose';
+  | 'matchLose'
+  /** 행동 음성 (D-046): 콜·체크·폴드·베팅·레이즈·올인 */
+  | VoiceName;
+
+/** 행동 → 외치는 말 */
+export function voiceFor(kind: 'fold' | 'check' | 'call' | 'bet' | 'raise', allIn: boolean): VoiceName {
+  if (allIn) return 'sayAllin';
+  return kind === 'fold' ? 'sayFold' : kind === 'check' ? 'sayCheck' : kind === 'call' ? 'sayCall' : kind === 'bet' ? 'sayBet' : 'sayRaise';
+}
 
 /** 단계가 화면에 반영된 직후에 낼 소리. prev → next 는 applyStep 전후 상태 */
 export function soundsForStep(step: VisualStep, prev: VisualState, next: VisualState): SoundName[] {
@@ -40,11 +60,13 @@ export function soundsForStep(step: VisualStep, prev: VisualState, next: VisualS
           return ['deal'];
         case 'blind':
           return ['chip'];
-        case 'action':
-          if (e.allIn && e.amount > 0) return ['allin'];
-          if (e.kind === 'fold') return ['swish'];
-          if (e.kind === 'check') return ['check'];
-          return ['chip'];
+        case 'action': {
+          const say = voiceFor(e.kind, e.allIn && e.amount > 0);
+          if (e.allIn && e.amount > 0) return ['allin', say];
+          if (e.kind === 'fold') return ['swish', say];
+          if (e.kind === 'check') return ['check', say];
+          return ['chip', say];
+        }
         case 'collect':
           return prev.bets[0] + prev.bets[1] > 0 ? ['collect'] : [];
         case 'showdown':

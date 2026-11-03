@@ -154,7 +154,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
       const prev = get().visual;
       const visual = applyMultiStep(prev, step);
       set({ visual });
-      if (useSettings.getState().sound) playSounds(multiSoundsForStep(step, prev));
+      if (useSettings.getState().sound) playSounds(multiSoundsForStep(step, prev), useSettings.getState().voice);
       onStepShown(step, visual);
       const ms = scaled(multiStepDuration(step), useSettings.getState().animSpeed);
       if (ms > 0) await sleep(ms);

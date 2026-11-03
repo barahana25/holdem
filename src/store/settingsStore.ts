@@ -26,6 +26,8 @@ export interface Settings {
   /** 온라인 쇼다운에서 진 패를 자동으로 숨긴다 (D-040) */
   autoMuck: boolean;
   sound: boolean;
+  /** 행동 음성: 콜·체크·폴드·올인을 말로 (D-046) */
+  voice: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showCoach: true,
   autoMuck: true,
   sound: true,
+  voice: true,
 };
 
 interface SettingsStore extends Settings {
