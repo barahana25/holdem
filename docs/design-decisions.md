@@ -371,3 +371,10 @@
 - **방식**: 처음 소리를 낼 때(AudioContext를 열 때) 파일을 한꺼번에 받아 `decodeAudioData`로 메모리에 둔다(`loadSamples`). 받기 전이거나 못 받았으면(오프라인·옛 서버) 그 소리만 합성으로 떨어진다 — 효과음이 끊기는 일은 없다. 서버 MIME에 `.ogg`를 추가(다음 재시작부터; 그 전에도 octet-stream으로 받아 디코딩에는 문제없다).
 - **음성 클립 재조사**: 영어 CC0·CC BY 포커 콜 음성("all in", "call" …)은 Freesound·Pixabay·itch.io·OpenGameArt 어디에도 없었다. 선택지는 (가) 지금처럼 브라우저 음성, (나) 오픈소스 신경망 TTS(Piper, 음성 모델은 CC BY 4.0 등)로 한 번 생성해 파일로 넣기 — 설치·모델 다운로드가 필요해 사용자 승인 뒤에.
 - **검증**: 브라우저에서 한 핸드 동안 `/sfx/*.ogg` 25개가 모두 200으로 받아지고 콘솔 오류 0. 테스트 219개.
+
+## D-048 녹음 음성 "Call! / All in!": 오픈소스 TTS로 만든 클립 (사용자 요청)
+- **배경**: 공개된 영어 포커 콜 음성 클립이 없어서(D-047) 사용자 승인 아래 오픈소스 신경망 TTS **Piper**(piper-tts 1.8, 엔진 GPL — 생성물에는 적용되지 않음)로 직접 만들었다.
+- **목소리 선택과 라이선스**: 후보 6개의 모델 카드를 확인해 **데이터셋이 CC0인 `en_US-joe-medium`**과 **공개 도메인인 `en_US-bryce-medium`**만 썼다. `ryan`·`hfc_male`은 CC BY-NC-SA, `lessac`은 Blizzard 라이선스, `alan`은 불명확해서 제외. `public/voice/LICENSE.txt`에 출처를 적었다.
+- **생성**: "Call!", "Check.", "Bet!", "Raise!", "Fold.", "All in!" 여섯 문구, length-scale 0.85(조금 빠르게). ffmpeg로 앞뒤 무음 제거(-55dB, 처음 -45dB 기준에서는 짧은 단어가 통째로 잘렸다)·0.06초 패딩·loudnorm(-15 LUFS)·44.1kHz ogg(q5). 목소리당 6개, 합쳐 약 440KB.
+- **클라이언트**: 설정 "목소리"에서 Joe / Bryce / 브라우저 음성 중 고른다(기본 Joe). 녹음은 효과음과 같은 방식으로 받아 두고(`loadVoice`, AudioContext를 열 때 지금 고른 목소리를 미리) `playVoiceSample`로 낸다. 파일이 없거나 아직이면 브라우저 음성으로 떨어진다. 브라우저 음성을 고르면 언어·목소리 선택이 나타난다(D-046).
+- **검증**: 브라우저에서 Joe 클립 6개가 모두 200으로 받아지고, 설정에서 Bryce로 바꿔 "들어보기"를 누르면 Bryce 클립이 받아지며 콘솔 오류 0. 테스트 219개.

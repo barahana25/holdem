@@ -1,3 +1,4 @@
+import { useSettings, type VoiceKind } from '../../store/settingsStore';
 import { isVoice, type SoundName, type VoiceName } from './sounds';
 import { speak } from './voice';
 
@@ -18,6 +19,7 @@ function context(): { c: AudioContext; out: GainNode } | null {
   }
   if (ctx.state === 'suspended') void ctx.resume();
   loadSamples(ctx);
+  loadVoice(ctx, useSettings.getState().voiceKind);
   return { c: ctx, out: master! };
 }
 
@@ -68,6 +70,39 @@ function playSample(x: Ctx, t: number, name: Exclude<SoundName, VoiceName>): boo
   src.buffer = buf;
   const g = x.c.createGain();
   g.gain.value = spec.gain;
+  src.connect(g).connect(x.out);
+  src.start(t);
+  return true;
+}
+
+// ── 녹음 목소리 (D-048): public/voice/<kind>/<word>.ogg (Piper TTS로 만든 CC0·공개 도메인 목소리) ──
+const VOICE_FILE: Record<VoiceName, string> = { sayCall: 'call', sayCheck: 'check', sayBet: 'bet', sayRaise: 'raise', sayFold: 'fold', sayAllin: 'allin' };
+const voiceRequested = new Set<VoiceKind>();
+
+function loadVoice(c: AudioContext, kind: VoiceKind): void {
+  if (kind === 'browser' || voiceRequested.has(kind)) return;
+  voiceRequested.add(kind);
+  const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
+  for (const word of Object.values(VOICE_FILE)) {
+    const key = `voice/${kind}/${word}`;
+    void fetch(`${base}${key}.ogg`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((buf) => c.decodeAudioData(buf))
+      .then((audio) => samples.set(key, audio))
+      .catch(() => samples.set(key, null));
+  }
+}
+
+/** 녹음 목소리로 말한다. 파일이 없거나 아직이면 false → 브라우저 음성으로 */
+function playVoiceSample(x: Ctx, t: number, kind: VoiceKind, name: VoiceName): boolean {
+  if (kind === 'browser') return false;
+  loadVoice(x.c, kind);
+  const buf = samples.get(`voice/${kind}/${VOICE_FILE[name]}`);
+  if (!buf) return false;
+  const src = x.c.createBufferSource();
+  src.buffer = buf;
+  const g = x.c.createGain();
+  g.gain.value = 1.1;
   src.connect(g).connect(x.out);
   src.start(t);
   return true;
@@ -205,7 +240,7 @@ export function playSounds(names: readonly SoundName[], voice = true): void {
   const t = x.c.currentTime + 0.01;
   for (const n of names) {
     if (isVoice(n)) {
-      if (voice) speak(n);
+      if (voice && !playVoiceSample(x, t, useSettings.getState().voiceKind, n)) speak(n);
     } else if (!playSample(x, t, n)) SYNTH[n](x, t);
   }
 }

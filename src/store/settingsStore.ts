@@ -7,6 +7,13 @@ export type { Difficulty };
 export type EquityMode = 'player' | 'spectator';
 
 export type VoiceLang = 'ko' | 'en';
+/** 녹음 목소리(Piper로 만든 파일, D-048) 또는 브라우저 음성 합성 */
+export type VoiceKind = 'joe' | 'bryce' | 'browser';
+export const VOICE_KINDS: { value: VoiceKind; label: string; hint: string }[] = [
+  { value: 'joe', label: 'Joe', hint: '녹음 · 차분한 남성' },
+  { value: 'bryce', label: 'Bryce', hint: '녹음 · 또렷한 남성' },
+  { value: 'browser', label: '브라우저 음성', hint: '기기의 음성 합성 (언어·목소리 선택)' },
+];
 
 export interface Settings {
   difficulty: Difficulty;
@@ -30,7 +37,9 @@ export interface Settings {
   sound: boolean;
   /** 행동 음성: 콜·체크·폴드·올인을 말로 (D-046) */
   voice: boolean;
-  /** 음성 언어. 영어 목소리가 대체로 더 자연스럽다 */
+  /** 목소리 종류: 녹음(joe·bryce) 또는 브라우저 음성 */
+  voiceKind: VoiceKind;
+  /** 브라우저 음성의 언어 */
   voiceLang: VoiceLang;
   /** 고른 목소리 이름 (null = 그 언어의 가장 좋은 목소리) */
   voiceName: string | null;
@@ -51,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoMuck: true,
   sound: true,
   voice: true,
+  voiceKind: 'joe',
   voiceLang: 'en',
   voiceName: null,
 };

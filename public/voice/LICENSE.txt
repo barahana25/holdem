@@ -1,0 +1,6 @@
+행동 음성 클립 (D-048) — 오픈소스 TTS Piper(https://github.com/OHF-Voice/piper1-gpl, 엔진 GPL-3.0; 생성된 음성 자체에는 적용되지 않음)로 만든 파일
+
+joe/   : Piper 음성 모델 en_US-joe-medium. 학습 데이터셋 OHF-Voice voice-datasets, License: CC0 (https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/joe/medium)
+bryce/ : Piper 음성 모델 en_US-bryce-medium. 학습 데이터셋 License: public domain (https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/bryce/medium)
+
+문구: "Call!", "Check.", "Bet!", "Raise!", "Fold.", "All in!"  (length-scale 0.85, ffmpeg로 무음 제거·음량 정규화)

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_BLIND_LEVELS } from '../../engine/game';
-import { type Difficulty, type EquityMode, useSettings, type VoiceLang } from '../../store/settingsStore';
+import { type Difficulty, type EquityMode, useSettings, VOICE_KINDS, type VoiceKind, type VoiceLang } from '../../store/settingsStore';
 import { won } from '../format';
-import { speak, voicesFor } from '../sound/voice';
+import { playSounds } from '../sound/player';
+import { voicesFor } from '../sound/voice';
 
 /** 행동 음성 설정 (D-046): 언어·목소리 고르기 + 들어보기 */
 function VoiceSettings() {
@@ -18,18 +19,25 @@ function VoiceSettings() {
     }
   }, [s.voiceLang]);
   const disabled = !s.sound || !s.voice;
+  const browser = s.voiceKind === 'browser';
   return (
     <div className="voice-settings">
-      <Segmented<VoiceLang> value={s.voiceLang} onChange={(voiceLang) => s.update({ voiceLang, voiceName: null })} options={[{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }]} />
-      <select value={s.voiceName ?? ''} disabled={disabled || voices.length === 0} onChange={(e) => s.update({ voiceName: e.target.value || null })} aria-label="목소리">
-        <option value="">{voices.length ? '자동 (가장 좋은 목소리)' : '이 기기에는 목소리가 없습니다'}</option>
-        {voices.map((v) => (
-          <option key={v.name} value={v.name}>
-            {v.name}
-          </option>
-        ))}
-      </select>
-      <button className="chip-btn" disabled={disabled} onClick={() => speak('sayAllin')}>
+      <Segmented<VoiceKind> value={s.voiceKind} onChange={(voiceKind) => s.update({ voiceKind })} options={VOICE_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+      <span className="muted small">{VOICE_KINDS.find((k) => k.value === s.voiceKind)?.hint}</span>
+      {browser && (
+        <>
+          <Segmented<VoiceLang> value={s.voiceLang} onChange={(voiceLang) => s.update({ voiceLang, voiceName: null })} options={[{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }]} />
+          <select value={s.voiceName ?? ''} disabled={disabled || voices.length === 0} onChange={(e) => s.update({ voiceName: e.target.value || null })} aria-label="목소리">
+            <option value="">{voices.length ? '자동 (가장 좋은 목소리)' : '이 기기에는 목소리가 없습니다'}</option>
+            {voices.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <button className="chip-btn" disabled={disabled} onClick={() => playSounds(['sayAllin'], true)}>
         🔊 들어보기
       </button>
     </div>
@@ -128,7 +136,7 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
-        <Row label="음성 언어·목소리" hint="기기에 설치된 목소리 중에서 고릅니다. 크롬의 Google 음성, Edge·iOS의 Natural 음성이 좋습니다">
+        <Row label="목소리" hint="Joe·Bryce는 오픈소스 TTS로 만든 녹음(모든 기기에서 같은 소리). 브라우저 음성은 기기에 설치된 목소리를 씁니다">
           <VoiceSettings />
         </Row>
         <Row label="AI 코치 피드백" hint="핸드가 끝나면 내 결정을 평가해 점수와 한 줄 조언을 보여줍니다">
