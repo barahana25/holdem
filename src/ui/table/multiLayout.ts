@@ -25,12 +25,13 @@ function inward(seat: number, n: number, t: number) {
   return { x: p.x + (CX - p.x) * t, y: p.y + (CY - p.y) * t };
 }
 
-export function multiCardPose(loc: MCardLoc, n: number): Pose {
+/** hero: 크게 그릴 내 좌석 (관전자는 null) */
+export function multiCardPose(loc: MCardLoc, n: number, hero: number | null = 0): Pose {
   switch (loc.at) {
     case 'deck':
       return { x: M_DECK.x, y: M_DECK.y, rotate: -6, scale: 0.9 };
     case 'hole': {
-      if (loc.seat === 0) return { x: 470 + loc.index * 64, y: 470, rotate: loc.index === 0 ? -5 : 5, scale: HERO_CARD_SCALE * 0.95 };
+      if (loc.seat === 0 && hero === 0) return { x: 470 + loc.index * 64, y: 470, rotate: loc.index === 0 ? -5 : 5, scale: HERO_CARD_SCALE * 0.95 };
       const p = inward(loc.seat, n, 0.3);
       return { x: p.x + (loc.index - 0.5) * 30, y: p.y, rotate: loc.index === 0 ? -6 : 6, scale: 0.62 };
     }
@@ -45,18 +46,18 @@ export function multiCardPose(loc: MCardLoc, n: number): Pose {
   }
 }
 
-export function multiChipPos(loc: MChipLoc, n: number): { x: number; y: number } {
+export function multiChipPos(loc: MChipLoc, n: number, hero: number | null = 0): { x: number; y: number } {
   if (loc === 'pot') return M_POT;
   const [kind, s] = loc.split(':') as ['seat' | 'bet', string];
   const seat = Number(s);
   if (kind === 'seat') return seatPos(seat, n);
-  if (seat === 0) return { x: 612, y: 418 };
+  if (seat === 0 && hero === 0) return { x: 612, y: 418 };
   return inward(seat, n, 0.52);
 }
 
 /** 딜러 버튼: 좌석에서 안쪽으로, 옆으로 조금 비켜서 */
-export function buttonPos(seat: number, n: number): { x: number; y: number } {
-  if (seat === 0) return { x: 392, y: 480 };
+export function buttonPos(seat: number, n: number, hero: number | null = 0): { x: number; y: number } {
+  if (seat === 0 && hero === 0) return { x: 392, y: 480 };
   const p = inward(seat, n, 0.36);
   const q = seatPos(seat, n);
   // 좌석→중앙 방향에 수직으로 34px

@@ -1,6 +1,8 @@
-import { type ClientMessage, ONLINE_PORT, type ServerMessage } from './protocol';
+import { type ClientMessage, ONLINE_PORT, RECONNECT_GRACE_MS, type ServerMessage } from './protocol';
 
-// 브라우저 쪽 WebSocket 래퍼 (D-034). 재연결은 하지 않는다 — 끊기면 방이 사라지므로 로비로 돌아간다.
+// 브라우저 쪽 WebSocket 래퍼 (D-034, D-040).
+// 연결이 예기치 않게 끊기면 서버가 자리를 지키는 동안(60초) 자동으로 다시 연결한다.
+// 휴대폰 화면이 꺼졌다 켜지면(visibilitychange) 기다리지 않고 바로 다시 시도한다.
 
 export type OnlineHandler = (msg: ServerMessage) => void;
 
@@ -13,34 +15,73 @@ export function serverUrl(): string {
   return `${proto}://${location.hostname}${port ? `:${port}` : ''}`;
 }
 
+export interface ClientEvents {
+  onMessage: OnlineHandler;
+  /** 다시 연결된 직후 (resume·rooms를 다시 보내는 곳) */
+  onReconnect: () => void;
+  /** 끊겼고 다시 연결을 시도하는 중 */
+  onReconnecting: () => void;
+  /** 끝내 다시 연결하지 못했다 */
+  onGiveUp: (reason: string) => void;
+}
+
 export class OnlineClient {
   private ws: WebSocket | null = null;
+  private closedByUs = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private lostAt = 0;
+  private readonly onVisible = () => {
+    if (document.visibilityState === 'visible' && !this.connected && !this.closedByUs && this.lostAt) this.retry(0);
+  };
 
-  constructor(
-    private readonly onMessage: OnlineHandler,
-    private readonly onClose: (reason: string) => void,
-  ) {}
+  constructor(private readonly ev: ClientEvents) {}
 
   get connected(): boolean {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
   connect(url = serverUrl()): Promise<void> {
-    this.close();
+    this.closedByUs = false;
+    document.addEventListener('visibilitychange', this.onVisible);
+    return this.open(url, true);
+  }
+
+  private open(url: string, first: boolean): Promise<void> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url);
       this.ws = ws;
-      ws.onopen = () => resolve();
-      ws.onerror = () =>
-        reject(new Error(location.port === '5199' ? '서버(5200)에 연결할 수 없습니다. npm run dev로 켜져 있는지 확인하세요.' : '서버에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요 (무료 서버는 깨어나는 데 30초쯤 걸립니다).'));
-      ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMessage);
-      ws.onclose = () => {
-        if (this.ws === ws) {
-          this.ws = null;
-          this.onClose('연결이 끊어졌습니다');
+      ws.onopen = () => {
+        if (!first) {
+          this.lostAt = 0;
+          this.ev.onReconnect();
         }
+        resolve();
+      };
+      ws.onerror = () =>
+        reject(new Error(location.port === '5199' ? '서버(5200)에 연결할 수 없습니다. npm run dev로 켜져 있는지 확인하세요.' : '서버에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.'));
+      ws.onmessage = (e) => this.ev.onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      ws.onclose = () => {
+        if (this.ws !== ws || this.closedByUs) return;
+        this.ws = null;
+        if (!this.lostAt) this.lostAt = Date.now();
+        this.ev.onReconnecting();
+        this.retry(1500);
       };
     });
+  }
+
+  private retry(delay: number) {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (Date.now() - this.lostAt > RECONNECT_GRACE_MS) {
+      this.ev.onGiveUp('연결이 끊어졌습니다');
+      return;
+    }
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.open(serverUrl(), false).catch(() => {
+        /* onclose가 다음 시도를 예약한다 */
+      });
+    }, delay);
   }
 
   send(msg: ClientMessage): void {
@@ -48,6 +89,9 @@ export class OnlineClient {
   }
 
   close(): void {
+    this.closedByUs = true;
+    document.removeEventListener('visibilitychange', this.onVisible);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     const ws = this.ws;
     this.ws = null;
     ws?.close();

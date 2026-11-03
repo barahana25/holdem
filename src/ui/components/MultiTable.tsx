@@ -14,9 +14,9 @@ import { Deck, Felt, Stage } from './Table';
 
 // 다인원 테이블 (D-037). 상태(MVisualState)만 받아 그린다 — 온라인 게임과 리플레이가 같이 쓴다.
 
-function MCard({ c, n, speed }: { c: MVCard; n: number; speed: number }) {
-  const pose = multiCardPose(c.loc, n);
-  const deck = multiCardPose({ at: 'deck' }, n);
+function MCard({ c, n, speed, hero }: { c: MVCard; n: number; speed: number; hero: number | null }) {
+  const pose = multiCardPose(c.loc, n, hero);
+  const deck = multiCardPose({ at: 'deck' }, n, hero);
   const everUp = useRef(false);
   if (c.faceUp && c.card !== HIDDEN_CARD) everUp.current = true;
   const lift = c.highlight ? -12 : 0;
@@ -38,9 +38,9 @@ function MCard({ c, n, speed }: { c: MVCard; n: number; speed: number }) {
   );
 }
 
-function MChips({ chips, n, offset, speed }: { chips: MVChips; n: number; offset: number; speed: number }) {
-  const from = multiChipPos(chips.from, n);
-  const to = multiChipPos(chips.loc, n);
+function MChips({ chips, n, offset, speed, hero }: { chips: MVChips; n: number; offset: number; speed: number; hero: number | null }) {
+  const from = multiChipPos(chips.from, n, hero);
+  const to = multiChipPos(chips.loc, n, hero);
   return (
     <motion.div
       className="chip-pile"
@@ -71,17 +71,17 @@ function TurnClock({ deadline }: { deadline: number }) {
   );
 }
 
-function SeatBox({ v, seat, name, turn, deadline }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null }) {
+function SeatBox({ v, seat, name, turn, deadline, hero, reaction }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; hero: number | null; reaction?: { emoji: string; id: number } }) {
   const p = seatPos(seat, v.n);
   const badge = v.badges[seat];
   const isWinner = !!v.result && (v.result.won[seat] ?? 0) > 0;
   const hole = v.cards.filter((c) => c.loc.at === 'hole' && c.loc.seat === seat && c.faceUp && c.card !== HIDDEN_CARD).map((c) => c.card);
   const board = v.cards.filter((c) => c.loc.at === 'board' && c.faceUp).map((c) => c.card);
   const score = v.shownScores[seat];
-  const label = score != null ? describeScore(score) : seat === 0 && hole.length === 2 ? currentHandLabel(hole, board)?.name : null;
+  const label = score != null ? describeScore(score) : seat === hero && hole.length === 2 ? currentHandLabel(hole, board)?.name : null;
   const cls = [
     'mseat',
-    seat === 0 ? 'me' : '',
+    seat === hero ? 'me' : '',
     turn ? 'turn' : '',
     isWinner ? 'winner' : '',
     v.out[seat] ? 'out' : '',
@@ -89,7 +89,14 @@ function SeatBox({ v, seat, name, turn, deadline }: { v: MVisualState; seat: num
   ].join(' ');
   return (
     <div className={cls} style={{ left: p.x, top: p.y }}>
-      <div className="mseat-name">{seat === 0 ? `${name} (나)` : name}</div>
+      <div className="mseat-name">{seat === hero ? `${name} (나)` : name}</div>
+      <AnimatePresence>
+        {reaction && (
+          <motion.div key={reaction.id} className="reaction-bubble" initial={{ opacity: 0, y: 6, scale: 0.6 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }}>
+            {reaction.emoji}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="mseat-stack">
         <AnimatedNumber value={v.stacks[seat] ?? 0} />
       </div>
@@ -106,12 +113,13 @@ function SeatBox({ v, seat, name, turn, deadline }: { v: MVisualState; seat: num
   );
 }
 
-function ResultBanner({ v, names }: { v: MVisualState; names: string[] }) {
+function ResultBanner({ v, names, spectator }: { v: MVisualState; names: string[]; spectator: boolean }) {
   const r = v.result;
   if (!r) return null;
   const mine = r.won[0] ?? 0;
   const winners = r.winners;
-  const title = winners.length === 1 ? (winners[0] === 0 ? '승리!' : `${names[winners[0]!] ?? '?'} 승리`) : winners.includes(0) ? '팟 나눔' : `${winners.length}명이 나눔`;
+  const title =
+    winners.length === 1 ? (winners[0] === 0 && !spectator ? '승리!' : `${names[winners[0]!] ?? '?'} 승리`) : winners.includes(0) && !spectator ? '팟 나눔' : `${winners.length}명이 나눔`;
   const top = r.shown.length ? r.shown.reduce((a, b) => (b.score > a.score ? b : a)) : null;
   const detail = r.endedBy === 'fold' ? '모두 폴드' : top ? handName(top.score) : '';
   const delta = r.deltas[0] ?? 0;
@@ -125,12 +133,27 @@ function ResultBanner({ v, names }: { v: MVisualState; names: string[] }) {
       <div className="rb-title">{title}</div>
       {detail && <div className="rb-detail">{detail}</div>}
       {r.pots.length > 1 && <div className="rb-detail">사이드 팟 {r.pots.length - 1}개</div>}
-      <div className="rb-delta">내 손익 {delta >= 0 ? `+${won(delta)}` : `−${won(-delta)}`}</div>
+      {!spectator && <div className="rb-delta">내 손익 {delta >= 0 ? `+${won(delta)}` : `−${won(-delta)}`}</div>}
     </motion.div>
   );
 }
 
-export function MultiTable({ visual: v, names, turnSeat = null, deadline = null }: { visual: MVisualState; names: string[]; turnSeat?: number | null; deadline?: number | null }) {
+/** hero: 나(좌석 0)를 크게 그린다. 관전·리플레이 관전 시점은 null */
+export function MultiTable({
+  visual: v,
+  names,
+  turnSeat = null,
+  deadline = null,
+  hero = 0,
+  reactions = {},
+}: {
+  visual: MVisualState;
+  names: string[];
+  turnSeat?: number | null;
+  deadline?: number | null;
+  hero?: number | null;
+  reactions?: Record<number, { emoji: string; id: number }>;
+}) {
   const speed = useSettings((s) => s.animSpeed);
   const counts: Record<string, number> = {};
   const offsets = new Map<string, number>();
@@ -144,14 +167,14 @@ export function MultiTable({ visual: v, names, turnSeat = null, deadline = null 
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} pos={M_DECK} />
       {v.cards.map((c) => (
-        <MCard key={c.id} c={c} n={v.n} speed={speed} />
+        <MCard key={c.id} c={c} n={v.n} speed={speed} hero={hero} />
       ))}
       {v.chips.map((c) => (
-        <MChips key={c.id} chips={c} n={v.n} offset={offsets.get(c.id) ?? 0} speed={speed} />
+        <MChips key={c.id} chips={c} n={v.n} offset={offsets.get(c.id) ?? 0} speed={speed} hero={hero} />
       ))}
       {v.bets.map((b, s) => {
         if (b <= 0) return null;
-        const p = multiChipPos(`bet:${s}`, v.n);
+        const p = multiChipPos(`bet:${s}`, v.n, hero);
         return (
           <div key={s} className="bet-label small" style={{ left: p.x + 22, top: p.y + 18 }}>
             {won(b)}
@@ -168,16 +191,16 @@ export function MultiTable({ visual: v, names, turnSeat = null, deadline = null 
         <motion.div
           className="dealer-btn"
           initial={false}
-          animate={{ x: buttonPos(v.button, v.n).x - 17, y: buttonPos(v.button, v.n).y - 17, rotate: v.handNo * 360 }}
+          animate={{ x: buttonPos(v.button, v.n, hero).x - 17, y: buttonPos(v.button, v.n, hero).y - 17, rotate: v.handNo * 360 }}
           transition={speed <= 0 ? { duration: 0 } : { duration: 0.7 / speed, ease: [0.45, 0, 0.2, 1] }}
         >
           D
         </motion.div>
       )}
       {Array.from({ length: v.n }, (_, s) => (
-        <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} />
+        <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} hero={hero} reaction={reactions[s]} />
       ))}
-      <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} names={names} />}</AnimatePresence>
+      <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} names={names} spectator={hero === null} />}</AnimatePresence>
     </Stage>
   );
 }

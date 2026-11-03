@@ -9,6 +9,7 @@ import { scaled, useSettings } from '../../store/settingsStore';
 import { ActionLog } from '../components/ActionLog';
 import { CoachNote, ReviewGuide } from '../components/CoachPanel';
 import { MultiTable } from '../components/MultiTable';
+import { ShareButton } from '../components/ShareButton';
 import { Table } from '../components/Table';
 import { applyMultiStep, expandMultiEvents, initialMultiVisual, multiSoundsForStep, multiStepDuration, type MVisualState, type MVisualStep } from '../director/multiVisual';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState, type VisualStep } from '../director/visual';
@@ -173,7 +174,7 @@ const Signed = ({ x }: { x: number }) => (
   </b>
 );
 
-function HandPlayer({ rec, active, autoGuide = false }: { rec: HandRecord; active: boolean; autoGuide?: boolean }) {
+export function HandPlayer({ rec, active, autoGuide = false, shareable = true }: { rec: HandRecord; active: boolean; autoGuide?: boolean; shareable?: boolean }) {
   const [reveal, setReveal] = useState(true);
   const steps = useMemo(() => expandEvents(rec.events, { revealOpponent: reveal }), [rec, reveal]);
   // 각 단계까지 적용한 화면 상태를 미리 만들어 둔다 (앞뒤로 자유롭게 이동)
@@ -191,8 +192,11 @@ function HandPlayer({ rec, active, autoGuide = false }: { rec: HandRecord; activ
         <div>
           <b>핸드 #{rec.handNo}</b> · 블라인드 {won(rec.blinds.sb)}/{won(rec.blinds.bb)} · 나 {formatCards(parseCards(rec.hole[0].join(' ')))} vs AI {formatCards(parseCards(rec.hole[1].join(' ')))}
         </div>
-        <span className={`tag ${verified ? 'ok' : 'warn'}`} title="저장된 시드와 행동으로 현재 엔진을 다시 돌려 같은 결과가 나오는지 확인">
-          {verified ? '결정론 검증 통과' : '현재 엔진과 결과 다름'}
+        <span className="head-tags">
+          <span className={`tag ${verified ? 'ok' : 'warn'}`} title="저장된 시드와 행동으로 현재 엔진을 다시 돌려 같은 결과가 나오는지 확인">
+            {verified ? '결정론 검증 통과' : '현재 엔진과 결과 다름'}
+          </span>
+          {shareable && <ShareButton rec={rec} />}
         </span>
       </div>
       <Table visual={v} turn={null} />
@@ -217,7 +221,7 @@ function HandPlayer({ rec, active, autoGuide = false }: { rec: HandRecord; activ
 const multiSounds = (step: MVisualStep, prev: MVisualState) => multiSoundsForStep(step, prev);
 
 /** 다인원 핸드: 내가 본 것만 저장돼 있으므로 "상대 카드 공개"는 없다 (쇼다운 공개분만) */
-function MultiHandPlayer({ rec, active, autoGuide = false }: { rec: MultiHandRecord; active: boolean; autoGuide?: boolean }) {
+export function MultiHandPlayer({ rec, active, autoGuide = false, shareable = true }: { rec: MultiHandRecord; active: boolean; autoGuide?: boolean; shareable?: boolean }) {
   const steps = useMemo(() => expandMultiEvents(rec.events), [rec]);
   const states = useMemo(() => {
     const out: MVisualState[] = [initialMultiVisual(rec.n, rec.stacksStart)];
@@ -232,7 +236,10 @@ function MultiHandPlayer({ rec, active, autoGuide = false }: { rec: MultiHandRec
         <div>
           <b>핸드 #{rec.handNo}</b> · {rec.n}인 · 블라인드 {won(rec.blinds.sb)}/{won(rec.blinds.bb)} · 나 {formatCards(parseCards(rec.hole[0]!.join(' ')))}
         </div>
-        <span className="tag">온라인 · 내 시점 기록</span>
+        <span className="head-tags">
+          <span className="tag">온라인 · 내 시점 기록</span>
+          {shareable && <ShareButton rec={rec} />}
+        </span>
       </div>
       <MultiTable visual={v} names={rec.names} />
       {controls()}
@@ -249,7 +256,7 @@ function MultiHandPlayer({ rec, active, autoGuide = false }: { rec: MultiHandRec
   );
 }
 
-const isMulti = (r: AnyHandRecord): r is MultiHandRecord => 'kind' in r && r.kind === 'multi';
+export const isMulti = (r: AnyHandRecord): r is MultiHandRecord => 'kind' in r && r.kind === 'multi';
 
 export function ReplayScreen({ active }: { active: boolean }) {
   const { data, error } = useRecords();
@@ -329,7 +336,7 @@ export function ReplayScreen({ active }: { active: boolean }) {
 }
 
 /** 전체 행동 로그 (재생 위치와 무관하게 핸드 전체) */
-function ReplayLog({ rec }: { rec: AnyHandRecord }) {
+export function ReplayLog({ rec }: { rec: AnyHandRecord }) {
   const full = useMemo(
     () =>
       isMulti(rec)

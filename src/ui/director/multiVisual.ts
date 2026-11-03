@@ -75,7 +75,9 @@ export type MVisualStep =
   | { kind: 'shuffle' }
   | { kind: 'cleanup' }
   | { kind: 'revealMine' }
-  | { kind: 'revealBoard'; count: number };
+  | { kind: 'revealBoard'; count: number }
+  /** 핸드가 끝난 뒤 누군가 카드를 보여줌 (D-040) */
+  | { kind: 'show'; seat: number; cards: Card[] };
 
 export function initialMultiVisual(n: number, stacks: number[] = Array(n).fill(0)): MVisualState {
   return {
@@ -89,13 +91,12 @@ export function initialMultiVisual(n: number, stacks: number[] = Array(n).fill(0
   };
 }
 
-/** 이벤트 → 연출 단계. 내 카드 2장이 놓이면(마지막 홀카드 뒤) 내 카드를 뒤집는다 */
-export function expandMultiEvents(events: readonly MEvent[]): MVisualStep[] {
+/** 이벤트 → 연출 단계. 내 카드 2장이 놓이면(마지막 홀카드 뒤) 내 카드를 뒤집는다 (관전자는 내 카드가 없다) */
+export function expandMultiEvents(events: readonly MEvent[], opts: { spectator?: boolean } = {}): MVisualStep[] {
   const steps: MVisualStep[] = [];
-  let mine = 0;
   for (const e of events) {
     steps.push({ kind: 'engine', event: e });
-    if (e.t === 'hole' && e.seat === 0 && e.index === 1 && ++mine) steps.push({ kind: 'revealMine' });
+    if (!opts.spectator && e.t === 'hole' && e.seat === 0 && e.index === 1) steps.push({ kind: 'revealMine' });
     if (e.t === 'street') steps.push({ kind: 'revealBoard', count: e.cards.length });
   }
   return steps;
@@ -115,6 +116,7 @@ export function multiStepDuration(step: MVisualStep): number {
     return BASE_MS[e.t] ?? 300;
   }
   if (step.kind === 'revealBoard') return 400 + 130 * (step.count - 1);
+  if (step.kind === 'show') return 450;
   return BASE_MS[step.kind]!;
 }
 
@@ -159,6 +161,14 @@ export function applyMultiStep(prev: MVisualState, step: MVisualStep): MVisualSt
     case 'revealBoard': {
       const from = v.board.length - step.count;
       v.cards = v.cards.map((c) => (c.loc.at === 'board' && c.loc.index >= from ? { ...c, faceUp: true } : c));
+      return v;
+    }
+    case 'show': {
+      // 가려진 홀카드를 실제 카드로 바꾸고 뒤집는다 (버림 더미에 간 카드는 그대로)
+      v.cards = v.cards.map((c) =>
+        c.loc.at === 'hole' && c.loc.seat === step.seat ? { ...c, card: c.card === HIDDEN_CARD ? step.cards[c.loc.index] ?? c.card : c.card, faceUp: true, dim: false } : c,
+      );
+      v.badges[step.seat] = { text: '🃏 공개', kind: 'check' };
       return v;
     }
     case 'engine':
@@ -300,6 +310,7 @@ export function multiSoundsForStep(step: MVisualStep, prev: MVisualState): Sound
       return prev.cards.length ? ['swish'] : [];
     case 'revealMine':
     case 'revealBoard':
+    case 'show':
       return ['flip'];
     case 'engine': {
       const e = step.event;

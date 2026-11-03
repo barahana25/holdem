@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DEFAULT_ROOM_SETTINGS, MAX_PLAYERS, type RoomSettings, type RoomSummary } from '../../online/protocol';
+import { DIFFICULTY } from '../../engine/ai';
+import { type BotDifficulty, DEFAULT_ROOM_SETTINGS, MAX_PLAYERS, type RoomSettings, type RoomSummary } from '../../online/protocol';
+import { useAccount } from '../../store/accountStore';
 import { useOnlineEquity } from '../../store/equityStore';
-import { useOnline } from '../../store/onlineStore';
+import { type PreAction, useOnline } from '../../store/onlineStore';
+import { useSettings } from '../../store/settingsStore';
+import { AccountBox } from '../components/AccountBox';
 import { ActionLog } from '../components/ActionLog';
 import { BetControls } from '../components/BetControls';
+import { ChatPanel } from '../components/ChatPanel';
 import { CoachFeedback } from '../components/CoachPanel';
 import { EquityPanel } from '../components/EquityPanel';
 import { MultiTable } from '../components/MultiTable';
+import type { MVisualState } from '../director/multiVisual';
 import { won } from '../format';
 import { unlockAudio } from '../sound/player';
 
-// 온라인 방 (D-037, D-039): 로비(공개 방 목록·방 만들기, 🔒 비밀번호) → 대기방(2~10명, 게임 중에도 입장해 다음 게임 대기) → 게임
+// 온라인 방 (D-037, D-039, D-040): 로비(계정·공개 방 목록·방 만들기) → 대기방(AI 봇·채팅, 게임 중 입장은 관전) → 게임(예약·보여주기·채팅·반응)
 
 const NAME_KEY = 'holdem-name';
 const loadName = () => {
@@ -79,7 +85,10 @@ function RoomRow({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | nu
 
 function Lobby() {
   const s = useOnline();
-  const [name, setName] = useState(loadName);
+  const account = useAccount((a) => a.user);
+  const [typedName, setName] = useState(loadName);
+  // 로그인했으면 계정 이름으로 참가한다 (서버도 계정 이름을 쓴다)
+  const name = account?.name ?? typedName;
   const [title, setTitle] = useState('');
   const [usePw, setUsePw] = useState(false);
   const [pw, setPw] = useState('');
@@ -95,7 +104,7 @@ function Lobby() {
   const remember = () => {
     unlockAudio();
     try {
-      localStorage.setItem(NAME_KEY, name);
+      if (!account) localStorage.setItem(NAME_KEY, typedName);
     } catch {
       /* 저장 못 해도 진행 */
     }
@@ -114,14 +123,23 @@ function Lobby() {
   return (
     <div className="lobby-grid wide">
       <section className="panel">
+        <AccountBox />
+      </section>
+      <section className="panel">
         <header className="panel-head">
           <h2>온라인 테이블</h2>
           <span className="tag">2~{MAX_PLAYERS}명</span>
         </header>
-        <label className="field">
-          <span>이름</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="닉네임" />
-        </label>
+        {account ? (
+          <p className="small">
+            👤 <b>{account.name}</b> (으)로 참가합니다
+          </p>
+        ) : (
+          <label className="field">
+            <span>이름</span>
+            <input value={typedName} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="닉네임 (손님)" />
+          </label>
+        )}
         <p className="panel-note">서버가 덱을 쥐고 각자 자기 카드만 받습니다. 쇼다운에서 공개된 카드만 서로 보입니다.</p>
       </section>
 
@@ -176,12 +194,15 @@ function WaitingRoom() {
   const room = useOnline((s) => s.room)!;
   const start = useOnline((s) => s.start);
   const setSettings = useOnline((s) => s.setSettings);
+  const addBot = useOnline((s) => s.addBot);
+  const removeBot = useOnline((s) => s.removeBot);
   const leave = useOnline((s) => s.leave);
   const error = useOnline((s) => s.error);
   const isHost = room.you === room.host;
   const playing = room.status === 'playing';
+  const [botLevel, setBotLevel] = useState<BotDifficulty>('normal');
   return (
-    <div className="lobby-grid">
+    <div className="waiting-grid">
       <section className="panel">
         <header className="panel-head">
           <h2>
@@ -194,17 +215,36 @@ function WaitingRoom() {
         {room.status === 'ended' && <p className="muted small">게임이 끝났습니다. 방장이 다시 시작할 수 있습니다.</p>}
         <div className="member-list">
           {room.players.map((p, i) => (
-            <span key={i} className={`member${i === room.you ? ' me' : ''}`}>
-              {i === room.you ? '🙋 ' : '👤 '}
+            <span key={i} className={`member${i === room.you ? ' me' : ''}${room.connected[i] ? '' : ' offline'}`}>
+              {i === room.you ? '🙋 ' : room.bots[i] ? '' : '👤 '}
               {p}
               {i === room.host && <span className="host">방장</span>}
+              {!room.connected[i] && <span className="host" title="연결이 끊겨 돌아오기를 기다리는 중 (60초)">📶 재연결 대기</span>}
               {playing && <span className="host">{room.seated[i] ? '게임 중' : '대기'}</span>}
+              {isHost && !playing && room.bots[i] && (
+                <button className="x-btn" onClick={() => removeBot(i)} title="AI 빼기">
+                  ✕
+                </button>
+              )}
             </span>
           ))}
           <span className="member muted">
             {room.players.length} / {MAX_PLAYERS}
           </span>
         </div>
+        {isHost && !playing && room.players.length < MAX_PLAYERS && (
+          <div className="bot-row">
+            <span className="small muted">빈자리에 AI</span>
+            <div className="segmented">
+              {(['easy', 'normal', 'hard'] as BotDifficulty[]).map((d) => (
+                <button key={d} className={botLevel === d ? 'on' : ''} onClick={() => setBotLevel(d)}>
+                  {DIFFICULTY[d].label}
+                </button>
+              ))}
+            </div>
+            <button className="btn small-btn" onClick={() => addBot(botLevel)}>🤖 추가</button>
+          </div>
+        )}
         <SettingsToggles value={room.settings} onChange={setSettings} disabled={!isHost || playing} />
         {isHost && !playing ? (
           <button className="btn primary" disabled={room.players.length < 2} onClick={start}>
@@ -215,12 +255,45 @@ function WaitingRoom() {
         )}
         {error && <p className="neg small">{error}</p>}
       </section>
+      <ChatPanel />
+    </div>
+  );
+}
+
+/** 남의 차례에 미리 골라 두는 행동 (내 차례가 오면 조건이 맞을 때만 자동 실행) */
+function PreActions({ v }: { v: MVisualState }) {
+  const pre = useOnline((s) => s.preAction);
+  const setPre = useOnline((s) => s.setPreAction);
+  const toCall = Math.min(Math.max(...v.bets) - v.bets[0]!, v.stacks[0]!);
+  const opts: { label: string; p: PreAction }[] =
+    toCall > 0
+      ? [
+          { label: '폴드', p: { kind: 'checkFold' } },
+          { label: `콜 ${won(toCall)}`, p: { kind: 'call', amount: toCall } },
+          { label: '아무거나 콜', p: { kind: 'callAny' } },
+        ]
+      : [
+          { label: '체크/폴드', p: { kind: 'checkFold' } },
+          { label: '체크', p: { kind: 'check' } },
+          { label: '아무거나 콜', p: { kind: 'callAny' } },
+        ];
+  const same = (a: PreAction | null, b: PreAction) => !!a && a.kind === b.kind && (a.kind !== 'call' || (b.kind === 'call' && a.amount === b.amount));
+  return (
+    <div className="pre-actions">
+      <span className="small muted">예약</span>
+      {opts.map((o) => (
+        <label key={o.label} className={`pre-btn${same(pre, o.p) ? ' on' : ''}`}>
+          <input type="checkbox" checked={same(pre, o.p)} onChange={() => setPre(same(pre, o.p) ? null : o.p)} />
+          {o.label}
+        </label>
+      ))}
     </div>
   );
 }
 
 function Game({ active }: { active: boolean }) {
   const s = useOnline();
+  const autoMuck = useSettings((x) => x.autoMuck);
   const v = s.visual;
   const settings = s.matchSettings ?? DEFAULT_ROOM_SETTINGS;
   const view = s.view;
@@ -239,6 +312,10 @@ function Game({ active }: { active: boolean }) {
 
   const turnName = s.turn ? s.names[s.turn.seat] : null;
   const waiting = s.phase === 'others' ? `${turnName ?? '상대'}의 차례…` : s.phase === 'handOver' ? '곧 다음 핸드가 시작됩니다' : '진행 중…';
+  const inHand = !s.spectator && v.handNo > 0 && v.inHand[0] && !v.folded[0];
+  const canPre = inHand && !v.result && (s.phase === 'others' || s.phase === 'animating') && (v.stacks[0] ?? 0) > 0;
+  // 카드 보여주기: 폴드하지 않았고, 폴드로 이겼거나 쇼다운에서 졌을 때 (서버가 다시 확인한다)
+  const canShow = inHand && !!v.result && s.phase === 'handOver' && !s.shownSelf && (v.result.endedBy === 'fold' || (v.result.won[0] ?? 0) === 0);
 
   return (
     <div className="online-game">
@@ -251,32 +328,59 @@ function Game({ active }: { active: boolean }) {
               블라인드 <b>{won(v.sb)} / {won(v.bb)}</b>
             </span>
           )}
-          <span className="muted">{s.room?.locked ? '🔒 ' : ''}{s.room?.title}</span>
+          <span className="muted">
+            {s.room?.locked ? '🔒 ' : ''}
+            {s.room?.title}
+          </span>
+          {s.spectator && <span className="notice">👀 관전 중</span>}
+          {s.conn === 'reconnecting' && <span className="neg small">📶 다시 연결하는 중…</span>}
           {s.notice && <span className="notice">{s.notice}</span>}
           <span className="spacer" />
+          {!s.spectator && (
+            <label className="check small" title="쇼다운에서 진 패를 다른 사람에게 보이지 않습니다">
+              <input type="checkbox" checked={autoMuck} onChange={(e) => s.setAutoMuck(e.target.checked)} /> 진 패 숨김
+            </label>
+          )}
           <button className="chip-btn" onClick={s.leave}>나가기</button>
         </div>
         <div className="table-wrap">
-          <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline ?? null} />
+          <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline ?? null} hero={s.spectator ? null : 0} reactions={s.reactions} />
           {s.phase === 'matchOver' && v.matchWinner !== null && (
             <div className="overlay">
-              <div className={`overlay-card ${v.matchWinner === 0 ? 'win' : 'lose'}`}>
-                <div className="ov-title">{v.matchWinner === 0 ? '우승!' : `${s.names[v.matchWinner] ?? '?'} 우승`}</div>
-                <div className="ov-sub">{v.handNo}핸드 · 코치 탭에서 내 결정을 복기할 수 있습니다</div>
-                <button className="btn primary big" onClick={() => useOnline.setState({ phase: 'waiting' })}>
+              <div className={`overlay-card ${v.matchWinner === 0 && !s.spectator ? 'win' : 'lose'}`}>
+                <div className="ov-title">{v.matchWinner === 0 && !s.spectator ? '우승!' : `${s.names[v.matchWinner] ?? '?'} 우승`}</div>
+                <div className="ov-sub">{v.handNo}핸드{s.spectator ? '' : ' · 코치 탭에서 내 결정을 복기할 수 있습니다'}</div>
+                <button className="btn primary big" onClick={() => useOnline.setState({ phase: 'waiting', spectator: false })}>
                   대기실로
                 </button>
               </div>
             </div>
           )}
         </div>
-        <BetControls legal={legal} situation={situation} onAct={s.act} active={active} waitingText={waiting} />
+        {s.spectator ? (
+          <div className="action-bar center">
+            <span className="muted">👀 관전 중 — 이 게임이 끝나면 다음 게임부터 함께합니다</span>
+          </div>
+        ) : (
+          <>
+            {canPre && <PreActions v={v} />}
+            {canShow && (
+              <div className="pre-actions">
+                <button className="btn small-btn" onClick={s.show}>
+                  🃏 내 카드 보여주기
+                </button>
+              </div>
+            )}
+            <BetControls legal={legal} situation={situation} onAct={s.act} active={active} waitingText={waiting} />
+          </>
+        )}
         {s.error && <p className="neg small">{s.error}</p>}
       </div>
       <aside className="side-col">
-        {settings.showEquity && <EquityPanel store={useOnlineEquity} opp={opponents > 1 ? `상대 ${opponents}명` : '상대'} />}
-        {settings.showCoach && <CoachFeedback handNo={v.handNo} resting={s.phase === 'handOver' || s.phase === 'matchOver'} idle={v.handNo === 0} />}
-        <ActionLog log={v.log} who={(seat) => (seat === 0 ? '나' : (s.names[seat] ?? '?').slice(0, 4))} />
+        {settings.showEquity && !s.spectator && <EquityPanel store={useOnlineEquity} opp={opponents > 1 ? `상대 ${opponents}명` : '상대'} />}
+        {settings.showCoach && !s.spectator && <CoachFeedback handNo={v.handNo} resting={s.phase === 'handOver' || s.phase === 'matchOver'} idle={v.handNo === 0} />}
+        <ChatPanel />
+        <ActionLog log={v.log} who={(seat) => (seat === 0 && !s.spectator ? '나' : (s.names[seat] ?? '?').slice(0, 4))} />
       </aside>
     </div>
   );

@@ -23,6 +23,8 @@ export interface Settings {
   showEquity: boolean;
   /** 핸드가 끝나면 코치 피드백 패널을 보인다 */
   showCoach: boolean;
+  /** 온라인 쇼다운에서 진 패를 자동으로 숨긴다 (D-040) */
+  autoMuck: boolean;
   sound: boolean;
 }
 
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showAiDebug: false,
   showEquity: true,
   showCoach: true,
+  autoMuck: true,
   sound: true,
 };
 
