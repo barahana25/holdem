@@ -41,7 +41,7 @@ export function BetControls({
     const potAfterCall = potTotal + (bet - myBet);
     const clamp = (x: number) => Math.min(Math.max(Math.round((x / bb) * 2) * (bb / 2), legal.minRaiseTo!), legal.maxRaiseTo!);
     const list: { label: string; to: number }[] = [];
-    if (street === 'preflop' && bet === bb) list.push({ label: '2.5BB', to: clamp(bb * 2.5) });
+    if (street === 'preflop' && bet === bb) list.push({ label: won(clamp(bb * 2.5)), to: clamp(bb * 2.5) });
     list.push({ label: '½팟', to: clamp(bet + potAfterCall / 2) }, { label: '¾팟', to: clamp(bet + potAfterCall * 0.75) }, { label: '팟', to: clamp(bet + potAfterCall) });
     return list;
   }, [legal, situation]);

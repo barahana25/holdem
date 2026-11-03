@@ -4,7 +4,7 @@ import { buildCoachReport, type CoachReport, type Verdict } from '../../engine/c
 import { useCoach } from '../../store/coachStore';
 import { useNav } from '../../store/navStore';
 import { ScoreRing, VERDICT_LABEL, VerdictChip } from '../components/CoachPanel';
-import { pct, STREET_NAME } from '../format';
+import { pct, STREET_NAME, won } from '../format';
 import { useRecords } from '../hooks/useRecords';
 
 // 코치 리포트 화면: 저장된 모든 핸드를 평가(Worker)해 점수 추이·약점·최악의 결정을 보여준다 (D-028)
@@ -101,7 +101,7 @@ export function CoachScreen() {
           <div className="tiles">
             <Tile label="🎯 정확도" value={rep.avgAccuracy === null ? '–' : `${rep.avgAccuracy.toFixed(1)}%`} sub={`${rep.decisions}결정`} />
             <Tile label="? 실수 · ?? 블런더" value={`${mistakes}`} sub={pct(rep.decisions ? mistakes / rep.decisions : 0, 0)} />
-            <Tile label="📉 손실" value={`${rep.totalLossBB.toFixed(1)}BB`} sub={rep.lossPer100 === null ? '' : `${rep.lossPer100.toFixed(0)}BB / 100핸드`} />
+            <Tile label="📉 손실" value={won(Math.round(rep.totalLoss))} sub={rep.lossPer100Chips === null ? '' : `100핸드당 ${won(Math.round(rep.lossPer100Chips))}`} />
             <Tile label="★ 최선 · 💎 탁월" value={`${rep.verdictCounts.best} · ${rep.verdictCounts.brilliant}`} />
           </div>
         </div>
@@ -131,8 +131,8 @@ export function CoachScreen() {
                   <td>{STREET_NAME[s.street]}</td>
                   <td>{s.decisions}</td>
                   <td>{s.mistakes}</td>
-                  <td className={s.lossBB > 0 ? 'neg' : ''}>{s.lossBB.toFixed(1)}BB</td>
-                  <td>{s.avgLossBB.toFixed(2)}BB</td>
+                  <td className={s.lossBB > 0 ? 'neg' : ''}>{won(Math.round(s.loss))}</td>
+                  <td>{won(Math.round(s.avgLoss))}</td>
                 </tr>
               ))}
             </tbody>
@@ -154,7 +154,7 @@ export function CoachScreen() {
                     <span className="weak-rank">{i + 1}</span>
                     <b>{w.title}</b>
                     <span className="muted small">
-                      {w.count}번 · {w.lossBB.toFixed(1)}BB · 손실의 {pct(w.share, 0)}
+                      {w.count}번 · {won(Math.round(w.loss))} · 손실의 {pct(w.share, 0)}
                     </span>
                   </div>
                   <div className="weak-share">
@@ -164,7 +164,7 @@ export function CoachScreen() {
                   <div className="weak-examples">
                     {w.examples.map((e) => (
                       <button key={`${e.handId}-${e.decision.actionIndex}`} className="chip-btn" onClick={() => openReplay(e.handId)} title="리플레이에서 보기">
-                        #{e.handNo} {STREET_NAME[e.decision.street]} {e.decision.takenLabel} · −{e.decision.lossBB.toFixed(1)}BB ▸
+                        #{e.handNo} {STREET_NAME[e.decision.street]} {e.decision.takenLabel} · −{won(Math.round(e.decision.loss))} ▸
                       </button>
                     ))}
                   </div>
@@ -185,30 +185,6 @@ export function CoachScreen() {
         </section>
       </div>
 
-      {rep.worstDecisions.length > 0 && (
-        <section className="panel">
-          <header className="panel-head">
-            <h2>다시 볼 결정</h2>
-            <span className="muted small">심각도 순</span>
-          </header>
-          <div className="worst-rows">
-            {rep.worstDecisions.map((x) => (
-              <button key={`${x.handId}-${x.decision.actionIndex}`} className={`worst-row verdict-bg-${x.decision.verdict}`} onClick={() => openReplay(x.handId)} title="리플레이에서 안내 복기로 보기">
-                <span className="wr-hand">#{x.handNo}</span>
-                <span className="wr-street">{STREET_NAME[x.decision.street]}</span>
-                <span className="wr-move">
-                  🙋 <b>{x.decision.takenLabel}</b> <span className="muted">→ 최선</span> ✅ <b>{x.decision.bestLabel}</b>
-                </span>
-                <VerdictChip verdict={x.decision.verdict} />
-                <span className="wr-loss neg">−{x.decision.lossBB.toFixed(1)}BB</span>
-                <span className="wr-note">{x.decision.note}</span>
-                <span className="wr-go">리플레이 ▸</span>
-              </button>
-            ))}
-          </div>
-          <p className="muted small">누르면 리플레이에서 그 핸드의 전체 평가와 안내 복기를 볼 수 있습니다.</p>
-        </section>
-      )}
     </div>
   );
 }

@@ -35,6 +35,7 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
   for (const r of sorted) for (const d of r.decisions) all.push({ handId: r.handId, handNo: r.handNo, decision: d });
 
   const totalLossBB = all.reduce((s, x) => s + x.decision.lossBB, 0);
+  const totalLoss = all.reduce((s, x) => s + x.decision.loss, 0);
   const scored = sorted.filter((r) => r.score !== null);
 
   const verdictCounts = Object.fromEntries(VERDICTS.map((v) => [v, 0])) as Record<Verdict, number>;
@@ -44,9 +45,10 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
   for (const x of all) {
     const t = x.decision.tag;
     if (!t) continue;
-    const s = tagMap.get(t) ?? { tag: t, count: 0, lossBB: 0, share: 0 };
+    const s = tagMap.get(t) ?? { tag: t, count: 0, lossBB: 0, loss: 0, share: 0 };
     s.count++;
     s.lossBB += x.decision.lossBB;
+    s.loss += x.decision.loss;
     tagMap.set(t, s);
   }
   const byTag = [...tagMap.values()]
@@ -56,7 +58,8 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
   const byStreet: StreetStat[] = STREETS.map((street) => {
     const xs = all.filter((x) => x.decision.street === street);
     const loss = xs.reduce((s, x) => s + x.decision.lossBB, 0);
-    return { street, decisions: xs.length, lossBB: loss, avgLossBB: xs.length ? loss / xs.length : 0, mistakes: xs.filter((x) => x.decision.severity >= 1).length };
+    const chips = xs.reduce((s, x) => s + x.decision.loss, 0);
+    return { street, decisions: xs.length, lossBB: loss, avgLossBB: xs.length ? loss / xs.length : 0, loss: chips, avgLoss: xs.length ? chips / xs.length : 0, mistakes: xs.filter((x) => x.decision.severity >= 1).length };
   });
 
   const scoreSeries: CoachReport['scoreSeries'] = [];
@@ -103,6 +106,8 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
     avgAccuracy: all.length ? all.reduce((s, x) => s + x.decision.accuracy, 0) / all.length : null,
     totalLossBB,
     lossPer100: scored.length ? (totalLossBB / scored.length) * 100 : null,
+    totalLoss,
+    lossPer100Chips: scored.length ? (totalLoss / scored.length) * 100 : null,
     verdictCounts,
     byTag,
     byStreet,

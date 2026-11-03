@@ -393,8 +393,8 @@ function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
       <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder={`금액 (최대 ${won(max)})`} aria-label="선물 금액" />
       <div className="presets">
         {[
-          { label: '5BB', n: v.bb * 5 },
-          { label: '10BB', n: v.bb * 10 },
+          { label: won(v.bb * 5), n: v.bb * 5 },
+          { label: won(v.bb * 10), n: v.bb * 10 },
           { label: '¼', n: Math.floor(myStack / 4) },
           { label: '½', n: Math.floor(myStack / 2) },
         ].map((p) => (

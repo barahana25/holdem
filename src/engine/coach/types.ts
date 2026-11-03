@@ -44,8 +44,10 @@ export interface DecisionReview {
   evTaken: number;
   evBest: number;
   bestLabel: string;
-  /** (최선 EV − 선택 EV) / BB. 0 이상 */
+  /** (최선 EV − 선택 EV) / BB. 0 이상 (심각도 계산용) */
   lossBB: number;
+  /** 같은 손실을 칩으로 (화면 표시용, D-045) */
+  loss: number;
   /** 같은 손실을 그 시점 팟 크기로 나눈 값 (작은 팟의 큰 실수를 놓치지 않기 위해) */
   lossPot: number;
   /** 심각도 = max(lossBB/2, lossPot/0.2). 1 = 실수 문턱, 2.5 = 큰 실수 */
@@ -77,6 +79,8 @@ export interface HandReview {
   decisions: DecisionReview[];
   /** 결정별 손실 합 (BB) */
   lossBB: number;
+  /** 결정별 손실 합 (칩) */
+  loss: number;
   /** 결정별 심각도 합 (점수의 근거) */
   severity: number;
   /** 0~100. 결정이 없던 핸드는 null */
@@ -93,6 +97,8 @@ export interface TagStat {
   tag: MistakeTag;
   count: number;
   lossBB: number;
+  /** 칩 단위 손실 */
+  loss: number;
   /** 전체 손실 중 비율 */
   share: number;
 }
@@ -102,6 +108,8 @@ export interface StreetStat {
   decisions: number;
   lossBB: number;
   avgLossBB: number;
+  loss: number;
+  avgLoss: number;
   mistakes: number;
 }
 
@@ -123,6 +131,9 @@ export interface CoachReport {
   totalLossBB: number;
   /** 100핸드당 손실 BB (bb/100) */
   lossPer100: number | null;
+  /** 칩 단위 손실 합과 100핸드당 손실 (화면용, D-045) */
+  totalLoss: number;
+  lossPer100Chips: number | null;
   verdictCounts: Record<Verdict, number>;
   byTag: TagStat[];
   byStreet: StreetStat[];

@@ -112,27 +112,30 @@ export function classify(taken: LoggedAction, best: OptionReview, severity: numb
 
 type Partial_ = Omit<DecisionReview, 'note' | 'situation' | 'reasoning' | 'justification'>;
 
+/** 칩 표기 (화면의 won과 같다). 엔진은 UI를 모르므로 여기서 따로 */
+const chips = (x: number) => Math.round(x).toLocaleString('ko-KR');
+
 function describe(d: Partial_): string {
   const e = `${(d.equity * 100).toFixed(0)}%`;
   const odds = `${(d.potOdds * 100).toFixed(0)}%`;
-  const loss = d.lossBB.toFixed(1);
+  const loss = chips(d.loss);
   if (d.caveat) return d.caveat;
   // 한 줄: 승률(과 오즈) → 최선 (+손실)
   const cmp = d.callAmount > 0 ? `승률 ${e} ${d.equity >= d.potOdds ? '≥' : '<'} 오즈 ${odds}` : `승률 ${e}`;
   switch (d.tag) {
     case 'loose-call':
-      return `${cmp} → 폴드 (+${loss}BB)`;
+      return `${cmp} → 폴드 (+${loss})`;
     case 'tight-fold':
-      return `${cmp} → ${d.bestLabel} (+${loss}BB)`;
+      return `${cmp} → ${d.bestLabel} (+${loss})`;
     case 'passive':
-      return `${cmp} → ${d.bestLabel} (+${loss}BB)`;
+      return `${cmp} → ${d.bestLabel} (+${loss})`;
     case 'aggressive':
-      return `${cmp} → ${d.bestLabel} (+${loss}BB)`;
+      return `${cmp} → ${d.bestLabel} (+${loss})`;
     case 'sizing':
-      return `${d.bestLabel.startsWith('콜') || d.bestLabel === '체크' || d.bestLabel === '폴드' ? cmp : '크기'} → ${d.bestLabel} (+${loss}BB)`;
+      return `${d.bestLabel.startsWith('콜') || d.bestLabel === '체크' || d.bestLabel === '폴드' ? cmp : '크기'} → ${d.bestLabel} (+${loss})`;
   }
   if (d.isBest) return `${cmp} → 최선`;
-  return `${cmp} · 최선 ${d.bestLabel} (+${loss}BB)`;
+  return `${cmp} · 최선 ${d.bestLabel} (+${loss})`;
 }
 
 /** 한 시점의 사람 결정을 평가 */
@@ -272,6 +275,7 @@ export function judgeDecision(x: JudgeInput): DecisionReview {
     evBest: best.ev,
     bestLabel: best.label,
     lossBB,
+    loss,
     lossPot,
     severity,
     verdict,
@@ -298,25 +302,26 @@ export function judgeDecision(x: JudgeInput): DecisionReview {
       ? '✅ 정당한 선택'
       : caveat
         ? caveat
-        : `❌ ${labelOf(taken)} → ${best.label} (+${lossBB.toFixed(1)}BB, ${VERDICT_WORD[verdict]})`;
+        : `❌ ${labelOf(taken)} → ${best.label} (+${chips(loss)}, ${VERDICT_WORD[verdict]})`;
   return { ...partial, note: brilliant ?? describe(partial), situation, reasoning, justification };
 }
 
 /** 결정 목록 → 핸드 평가 (점수·정확도·한 줄 요약) */
 export function summarizeHand(handId: string, handNo: number, startedAt: number, decisions: DecisionReview[]): HandReview {
   const lossBB = decisions.reduce((s, d) => s + d.lossBB, 0);
+  const loss = decisions.reduce((s, d) => s + d.loss, 0);
   const severity = decisions.reduce((s, d) => s + d.severity, 0);
   const worst = decisions.reduce<DecisionReview | null>((w, d) => (d.severity > (w?.severity ?? 0) ? d : w), null);
   const score = decisions.length ? scoreOf(severity) : null;
   const accuracy = decisions.length ? decisions.reduce((s, d) => s + d.accuracy, 0) / decisions.length : null;
   let headline: string;
   if (!decisions.length) headline = '결정 없음';
-  else if (worst && worst.severity >= 0.25) headline = `${STREET_KO[worst.street]} ${worst.takenLabel} · ${VERDICT_WORD[worst.verdict]} −${worst.lossBB.toFixed(1)}BB`;
+  else if (worst && worst.severity >= 0.25) headline = `${STREET_KO[worst.street]} ${worst.takenLabel} · ${VERDICT_WORD[worst.verdict]} −${chips(worst.loss)}`;
   else {
     const star = decisions.find((d) => d.verdict === 'brilliant') ?? decisions.find((d) => d.verdict === 'best' && d.taken.kind !== 'check');
     headline = star ? `${STREET_KO[star.street]} ${star.takenLabel} · ${VERDICT_WORD[star.verdict]}` : '모두 최선에 가까움 ✅';
   }
-  return { handId, handNo, startedAt, decisions, lossBB, severity, score, accuracy, worst, headline };
+  return { handId, handNo, startedAt, decisions, lossBB, loss, severity, score, accuracy, worst, headline };
 }
 
 /** 핸드 점수: 100에서 결정별 심각도 합 × 15를 뺀다. 실수(1.0) 하나 = 85점, 큰 실수(2.5) = 63점 */

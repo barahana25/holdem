@@ -153,12 +153,9 @@ function useReplay<S, St extends AnyStep>({ rec, steps, states, duration, sounds
 
   const coach = (
     <>
-      {guided ? (
-        <ReviewGuide review={review} decision={mode === 'before' ? decision : null} n={atDecision >= 0 ? atDecision : applied} atEnd={index >= last} playing={playing} onNext={guideNext} onRestart={startGuide} onExit={exitGuide} />
-      ) : (
-        review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />
-      )}
+      {guided && <ReviewGuide review={review} decision={mode === 'before' ? decision : null} n={atDecision >= 0 ? atDecision : applied} atEnd={index >= last} playing={playing} onNext={guideNext} onRestart={startGuide} onExit={exitGuide} />}
       {review && <HandCoachReport review={review} onJump={jumpDecision} />}
+      {!guided && review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />}
     </>
   );
 

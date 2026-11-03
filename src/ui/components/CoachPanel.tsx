@@ -55,7 +55,6 @@ export function VerdictChip({ verdict, iconOnly = false }: { verdict: Verdict; i
 
 /** 결정 하나의 상세: 후보별 EV 표 */
 function OptionTable({ d }: { d: DecisionReview }) {
-  const bb = d.bb || 1;
   return (
     <table className="dbg-table coach-options">
       <thead>
@@ -76,7 +75,7 @@ function OptionTable({ d }: { d: DecisionReview }) {
                 {isBest && !isTaken && <span className="mini-tag gold">최선</span>}
                 {o.gated && <span className="mini-tag muted" title="코치 기준으로 권하지 않는 선택">비권장</span>}
               </td>
-              <td className={o.ev >= 0 ? 'pos' : 'neg'}>{(o.ev / bb).toFixed(2)}BB</td>
+              <td className={o.ev >= 0 ? 'pos' : 'neg'}>{won(Math.round(o.ev))}</td>
             </tr>
           );
         })}
@@ -86,7 +85,7 @@ function OptionTable({ d }: { d: DecisionReview }) {
               {d.takenLabel}
               <span className="mini-tag">내 선택</span>
             </td>
-            <td className={d.evTaken >= 0 ? 'pos' : 'neg'}>{(d.evTaken / bb).toFixed(2)}BB</td>
+            <td className={d.evTaken >= 0 ? 'pos' : 'neg'}>{won(Math.round(d.evTaken))}</td>
           </tr>
         )}
       </tbody>
@@ -102,7 +101,7 @@ export function DecisionRow({ d, defaultOpen = false, onJump }: { d: DecisionRev
         <span className="d-street">{STREET_NAME[d.street]}</span>
         <span className="d-action">{d.takenLabel}</span>
         <VerdictChip verdict={d.verdict} />
-        <span className="d-loss">{d.lossBB >= 0.05 ? `−${d.lossBB.toFixed(1)}BB` : ''}</span>
+        <span className="d-loss">{d.lossBB >= 0.05 ? `−${won(Math.round(d.loss))}` : ''}</span>
         <span className="d-caret">{open ? '▾' : '▸'}</span>
       </button>
       <div className="d-note">
@@ -125,7 +124,7 @@ export function DecisionRow({ d, defaultOpen = false, onJump }: { d: DecisionRev
               <b>{d.callAmount > 0 ? `${pct(d.potOdds)} (콜 ${won(d.callAmount)} / 팟 ${won(d.pot)})` : `– (팟 ${won(d.pot)})`}</b>
               <span>손실</span>
               <b>
-                {d.lossBB.toFixed(2)}BB · 팟의 {pct(d.lossPot, 0)}
+                {won(Math.round(d.loss))} · 팟의 {pct(d.lossPot, 0)}
               </b>
               {d.street !== 'preflop' && d.oppAhead !== null && (
                 <>
@@ -159,7 +158,7 @@ export function HandCoachReport({ review, onJump }: { review: HandReview; onJump
         <div className="coach-head">
           <div className="coach-headline">{review.headline}</div>
           <div className="muted small">
-            🎯 정확도 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 손실 {review.lossBB.toFixed(1)}BB
+            🎯 정확도 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 손실 {won(Math.round(review.loss))}
           </div>
         </div>
       </div>
@@ -209,7 +208,7 @@ export function CoachNote({ review, decision, mode, onJump }: { review: HandRevi
                 🙋 <b>{decision.takenLabel}</b>
               </span>
               <VerdictChip verdict={decision.verdict} />
-              {decision.lossBB >= 0.05 && <span className="d-loss">−{decision.lossBB.toFixed(1)}BB</span>}
+              {decision.lossBB >= 0.05 && <span className="d-loss">−{won(Math.round(decision.loss))}</span>}
             </div>
           )}
           <DecisionRow key={decision.actionIndex} d={decision} defaultOpen={mode === 'before'} />
@@ -267,7 +266,7 @@ export function ReviewGuide({
           <ScoreRing score={review.score} size={72} />
           <div>
             <div className="coach-headline">{review.headline}</div>
-            <div className="muted small">🎯 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 {review.lossBB.toFixed(1)}BB · {total}결정</div>
+            <div className="muted small">🎯 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 {won(Math.round(review.loss))} · {total}결정</div>
             <div className="guide-counts">
               {counts.map(([v, c]) => (
                 <span key={v}>
@@ -343,7 +342,7 @@ export function CoachFeedback({ handNo, resting, idle }: { handNo: number; resti
               <ScoreRing score={current.score} />
               <div className="coach-head">
                 <div className="coach-headline">{current.headline}</div>
-                <div className="muted small">🎯 {current.accuracy === null ? '–' : `${current.accuracy.toFixed(0)}%`} · 📉 {current.lossBB.toFixed(1)}BB</div>
+                <div className="muted small">🎯 {current.accuracy === null ? '–' : `${current.accuracy.toFixed(0)}%`} · 📉 {won(Math.round(current.loss))}</div>
               </div>
             </div>
             <div className="decision-list">

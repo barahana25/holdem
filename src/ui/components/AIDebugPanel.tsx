@@ -55,7 +55,7 @@ export function AIDebugPanel() {
               {d.candidates.map((c) => (
                 <tr key={c.label} className={c.label === d.chosen ? 'chosen' : ''}>
                   <td>{c.label}</td>
-                  <td className={c.ev >= 0 ? 'pos' : 'neg'}>{(c.ev / bb).toFixed(1)}BB</td>
+                  <td className={c.ev >= 0 ? 'pos' : 'neg'}>{won(Math.round(c.ev))}</td>
                   <td>
                     <div className="prob">
                       <i style={{ width: `${c.prob * 100}%` }} />

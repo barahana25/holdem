@@ -59,7 +59,9 @@ describe('AI 코치 — 결정 평가', () => {
     expect(call.situation).toContain('콜 1,000');
     expect(call.reasoning).toContain('콜 손해');
     expect(call.justification).toContain('→ 폴드');
-    expect(call.justification).toContain('BB');
+    expect(call.justification).toMatch(/\+[\d,]+/); // 손실은 칩 단위로 (D-045)
+    expect(call.justification).not.toContain('BB');
+    expect(call.loss).toBeCloseTo(call.lossBB * call.bb, 6);
     // 결과 참고: 실제로 상대가 앞서 있었다
     expect(call.oppAhead).toBe(true);
     expect(rv.score).toBeLessThan(90);
