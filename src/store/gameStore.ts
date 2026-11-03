@@ -11,9 +11,11 @@ import {
   startHand,
   toPlayerView,
 } from '../engine/game';
+import { buildHandRecord, type MatchRecord, SCHEMA_VERSION } from '../engine/records';
 import { randomSeed } from '../engine/rng';
+import { abandonOpenMatches, newId, saveHand, saveMatch } from '../services/records';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState, type VisualStep } from '../ui/director/visual';
-import { useEquity } from './equityStore';
+import { useEquity, whenEquityIdle } from './equityStore';
 import { matchConfigFrom, scaled, useSettings } from './settingsStore';
 
 // 게임 진행 + 연출 큐
@@ -40,6 +42,10 @@ let pumping = false;
 let generation = 0;
 let autoNextTimer: ReturnType<typeof setTimeout> | undefined;
 let ai: AIPlayer | null = null;
+// 기록용: 현재 매치와 진행 중인 핸드의 엔진 이벤트
+let matchRecord: MatchRecord | null = null;
+let handEvents: GameEvent[] = [];
+let handStartedAt = 0;
 let observedHand = 0;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -47,6 +53,7 @@ const speed = () => useSettings.getState().animSpeed;
 
 export const useGame = create<GameStore>()((set, get) => {
   function enqueue(events: GameEvent[]) {
+    handEvents.push(...events);
     const revealOpponent = useSettings.getState().equityMode === 'spectator';
     queue.push(...expandEvents(events, { revealOpponent }));
     void pump();
@@ -99,6 +106,7 @@ export const useGame = create<GameStore>()((set, get) => {
       if (observedHand !== h.handNo) {
         observedHand = h.handNo;
         ai?.observe(h.log, 1);
+        void recordHand(m, get().aiDecisions);
       }
       if (m.winner !== null) return set({ phase: 'matchOver', thinking: null });
       set({ phase: 'handOver', thinking: null });
@@ -110,6 +118,38 @@ export const useGame = create<GameStore>()((set, get) => {
     }
     if (h.toAct === 0) return set({ phase: 'human', thinking: null });
     if (h.toAct === 1) void aiTurn(gen);
+  }
+
+  /** 끝난 핸드를 저장하고 매치 기록을 갱신한다 */
+  async function recordHand(m: MatchState, aiDecisions: GameStore['aiDecisions']) {
+    const mr = matchRecord;
+    const h = m.hand!;
+    if (!mr) return;
+    const events = handEvents.slice();
+    const startedAt = handStartedAt;
+    await whenEquityIdle();
+    const eq = useEquity.getState();
+    const equity = eq.handNo === h.handNo
+      ? eq.byStreet.map((p) => ({ street: p.street, win: p.win, tie: p.tie, lose: p.lose, n: p.n, exact: p.exhaustive }))
+      : [];
+    const record = buildHandRecord({ id: newId(), matchId: mr.id, hand: h, events, startedAt, endedAt: Date.now(), equity, aiDecisions });
+    mr.handsPlayed = h.handNo;
+    mr.finalStacks = [...m.stacks];
+    if (m.winner !== null) {
+      mr.result = m.winner === 0 ? 'win' : 'loss';
+      mr.endedAt = Date.now();
+    }
+    try {
+      await saveHand(record);
+      await saveMatch({ ...mr });
+    } catch (err) {
+      console.error('기록 저장 실패', err);
+    }
+  }
+
+  function beginHandRecording() {
+    handEvents = [];
+    handStartedAt = Date.now();
   }
 
   async function aiTurn(gen: number) {
@@ -143,6 +183,13 @@ export const useGame = create<GameStore>()((set, get) => {
       const created = createMatch(matchConfigFrom(settings), seed);
       ai = createAI(settings.difficulty, seed);
       observedHand = 0;
+      matchRecord = {
+        id: newId(), schemaVersion: SCHEMA_VERSION, startedAt: Date.now(), endedAt: null, seed,
+        difficulty: settings.difficulty, config: created.config, result: 'in-progress', handsPlayed: 0, finalStacks: [...created.stacks],
+      };
+      const mid = matchRecord.id;
+      void saveMatch({ ...matchRecord }).then(() => abandonOpenMatches(mid)).catch((err) => console.error('기록 저장 실패', err));
+      beginHandRecording();
       const r = startHand(created);
       set({ match: r.state, visual: initialVisual(created.stacks), phase: 'animating', thinking: null, aiDecisions: [] });
       queue.push({ kind: 'shuffle' });
@@ -161,6 +208,7 @@ export const useGame = create<GameStore>()((set, get) => {
       const { match, phase } = get();
       if (!match || phase !== 'handOver') return;
       clearTimeout(autoNextTimer);
+      beginHandRecording();
       const r = startHand(match);
       set({ match: r.state, phase: 'animating', aiDecisions: [] });
       queue.push({ kind: 'cleanup' }, { kind: 'shuffle' });

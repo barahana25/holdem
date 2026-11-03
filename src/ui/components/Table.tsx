@@ -1,8 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { describeScore, handName } from '../../engine/evaluator';
 import type { Seat } from '../../engine/game';
-import { useGame } from '../../store/gameStore';
 import { useSettings } from '../../store/settingsStore';
 import type { VCard, VChips, VisualState } from '../director/visual';
 import { currentHandLabel, won } from '../format';
@@ -31,22 +30,25 @@ function Stage({ children }: { children: ReactNode }) {
 }
 
 function Felt() {
+  // 화면에 테이블이 여러 개(게임·리플레이) 있을 수 있어 그라데이션 ID를 인스턴스마다 다르게 한다.
+  // 같은 ID면 숨겨진 테이블의 정의를 참조해 펠트가 비어 보였다.
+  const id = useId().replace(/:/g, '');
   return (
     <svg className="felt" viewBox={`0 0 ${STAGE.w} ${STAGE.h}`} aria-hidden>
       <defs>
-        <radialGradient id="felt-grad" cx="50%" cy="45%" r="60%">
+        <radialGradient id={`felt-${id}`} cx="50%" cy="45%" r="60%">
           <stop offset="0%" stopColor="#1f7a4d" />
           <stop offset="70%" stopColor="#13603b" />
           <stop offset="100%" stopColor="#0b432a" />
         </radialGradient>
-        <linearGradient id="rail-grad" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`rail-${id}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#5a3a22" />
           <stop offset="50%" stopColor="#3b2414" />
           <stop offset="100%" stopColor="#2a190d" />
         </linearGradient>
       </defs>
-      <rect x="30" y="70" width="940" height="500" rx="250" fill="url(#rail-grad)" />
-      <rect x="44" y="84" width="912" height="472" rx="236" fill="url(#felt-grad)" />
+      <rect x="30" y="70" width="940" height="500" rx="250" fill={`url(#rail-${id})`} />
+      <rect x="44" y="84" width="912" height="472" rx="236" fill={`url(#felt-${id})`} />
       <rect x="70" y="108" width="860" height="424" rx="212" fill="none" stroke="#e8c36a" strokeOpacity="0.28" strokeWidth="2" />
       <text x="500" y="392" textAnchor="middle" fill="#ffffff" fillOpacity="0.07" fontSize="34" fontWeight="800" letterSpacing="8" fontFamily="Georgia, serif">
         HOLD'EM LAB
@@ -227,9 +229,8 @@ function ResultBanner({ v }: { v: VisualState }) {
   );
 }
 
-export function Table() {
-  const v = useGame((s) => s.visual);
-  const thinking = useGame((s) => s.thinking);
+/** 화면 상태(visual)만 받아 그린다. 게임 화면과 리플레이 화면이 같이 쓴다 */
+export function Table({ visual: v, thinking = null }: { visual: VisualState; thinking?: Seat | null }) {
   const speed = useSettings((s) => s.animSpeed);
 
   const pileOffsets = new Map<string, number>();

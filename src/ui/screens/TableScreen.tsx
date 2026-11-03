@@ -73,12 +73,14 @@ function MatchOverOverlay() {
 }
 
 export function TableScreen({ active }: { active: boolean }) {
+  const visual = useGame((s) => s.visual);
+  const thinking = useGame((s) => s.thinking);
   return (
     <div className="table-screen">
       <div className="table-col">
         <MatchInfo />
         <div className="table-wrap">
-          <Table />
+          <Table visual={visual} thinking={thinking} />
           <MatchOverOverlay />
         </div>
         <ActionBar active={active} />
@@ -86,7 +88,7 @@ export function TableScreen({ active }: { active: boolean }) {
       <aside className="side-col">
         <EquityPanel />
         <AIDebugPanel />
-        <ActionLog />
+        <ActionLog log={visual.log} />
       </aside>
     </div>
   );

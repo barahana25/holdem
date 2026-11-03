@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import { type Card, rankLabel, rankOf, suitOf } from '../../engine/cards';
 
 // 카드 SVG (외부 이미지 없음). viewBox 100×140
@@ -104,16 +104,17 @@ export const CardFace = memo(function CardFace({ card }: { card: Card }) {
 });
 
 export const CardBack = memo(function CardBack() {
+  const id = `back-${useId().replace(/:/g, '')}`;
   return (
     <svg viewBox="0 0 100 140" width="100%" height="100%" aria-label="카드 뒷면">
       <defs>
-        <pattern id="back-lattice" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <pattern id={id} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="10" height="10" fill="#8f1c2c" />
           <path d="M0 5 H10 M5 0 V10" stroke="#b8343f" strokeWidth="1.4" />
         </pattern>
       </defs>
       <rect x="1" y="1" width="98" height="138" rx="9" fill="#fdfcf8" stroke="#c9c5b9" strokeWidth="1.5" />
-      <rect x="7" y="7" width="86" height="126" rx="6" fill="url(#back-lattice)" />
+      <rect x="7" y="7" width="86" height="126" rx="6" fill={`url(#${id})`} />
       <rect x="7" y="7" width="86" height="126" rx="6" fill="none" stroke="#5c0f1a" strokeWidth="1.5" />
       <ellipse cx="50" cy="70" rx="20" ry="26" fill="#8f1c2c" stroke="#e8c36a" strokeWidth="2" />
       <text x="50" y="77" textAnchor="middle" fontSize="20" fontWeight="800" fill="#e8c36a" fontFamily="Georgia, serif">

@@ -39,12 +39,26 @@ let job: EquityJob | null = null;
 type RequestArgs = Parameters<EquityStore['request']>[0];
 /** 같은 핸드 안의 요청은 취소하지 않고 순서대로 계산한다 (올인 런아웃에서 플랍·턴·리버가 한꺼번에 공개될 때) */
 const pending: RequestArgs[] = [];
+let idleWaiters: (() => void)[] = [];
+
+/** 대기 중인 계산이 모두 끝나면 resolve (기록 저장 전에 마지막 스트리트 승률을 기다린다) */
+export function whenEquityIdle(timeoutMs = 3000): Promise<void> {
+  if (!job && pending.length === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    idleWaiters.push(resolve);
+    setTimeout(resolve, timeoutMs);
+  });
+}
 
 export const useEquity = create<EquityStore>()((set, get) => {
   function runNext() {
     if (job) return;
     const next = pending.shift();
-    if (!next) return;
+    if (!next) {
+      idleWaiters.forEach((w) => w());
+      idleWaiters = [];
+      return;
+    }
     const { handNo, street, mode, hero, villain, board, iterations } = next;
     set({ mode, live: { street, progress: 0, trajectory: [], latest: null } });
 

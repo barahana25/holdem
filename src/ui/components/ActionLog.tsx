@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { useGame } from '../../store/gameStore';
+import type { LogEntry } from '../director/visual';
 
-export function ActionLog() {
-  const log = useGame((s) => s.visual.log);
+export function ActionLog({ log, title = '행동 로그' }: { log: LogEntry[]; title?: string }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // 최신 Chrome의 scrollIntoView는 Promise를 돌려주므로 반환하지 않는다 (useEffect 정리 함수로 오인됨)
@@ -12,7 +11,7 @@ export function ActionLog() {
   return (
     <section className="panel log-panel">
       <header className="panel-head">
-        <h2>행동 로그</h2>
+        <h2>{title}</h2>
       </header>
       <div className="log">
         {log.length === 0 && <div className="muted">게임을 시작하면 행동이 기록됩니다</div>}

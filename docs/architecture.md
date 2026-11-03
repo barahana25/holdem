@@ -363,6 +363,8 @@ interface Decision {
 
 ## 5. 데이터 스키마 (IndexedDB, Dexie)
 
+> 6단계 구현 기준 최종 형식은 `src/engine/records.ts`의 `HandRecord`·`MatchRecord`다. 아래 초안에서 추가된 필드: `actions`(행동 목록), `preflopEquity`(169 핸드별 무작위 상대 승률), `result.showdown`·`humanFoldStreet`·`handNames`·`descriptions`. 확장 과제 AI 코치는 이 기록만으로 당시 상황을 복원해 평가한다 ([D-026](design-decisions.md#d-026)).
+
 ```ts
 db.version(1).stores({
   matches: 'id, startedAt, endedAt, result',
