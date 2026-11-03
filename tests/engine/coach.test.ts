@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCoachReport, classify, reviewHand, scoreOf, severityOf, TAG_INFO, verdictOf } from '../../src/engine/coach';
+import { accuracyOf, brilliantReason, buildCoachReport, classify, reviewHand, scoreOf, severityOf, TAG_INFO, verdictOf } from '../../src/engine/coach';
 import { type Action, applyAction, createMatch, DEFAULT_CONFIG, type GameEvent, type Seat, startHand } from '../../src/engine/game';
 import { parseCards } from '../../src/engine/cards';
 import { buildHandRecord, deckFromRecord, type HandRecord, replayHand, sameOutcome } from '../../src/engine/records';
@@ -80,9 +80,11 @@ describe('AI 코치 — 결정 평가', () => {
       [A, { type: 'raise', to: 1000 }], [H, { type: 'fold' }],
     ]);
     const fold = reviewHand(rec).decisions.at(-1)!;
-    expect(fold.verdict).toBe('good');
+    expect(['best', 'brilliant']).toContain(fold.verdict);
+    expect(fold.isBest).toBe(true);
     expect(fold.tag).toBeNull();
     expect(fold.lossBB).toBe(0);
+    expect(fold.accuracy).toBe(100);
   });
 
   it('강한 패를 체크만 하면 소극적 플레이로 본다 (베팅 EV > 체크 EV)', () => {
@@ -221,7 +223,10 @@ describe('AI 코치 — 기록 전체', () => {
       expect(w.examples.every((e) => e.decision.tag === w.tag)).toBe(true);
     }
     const v = rep.verdictCounts;
-    expect(v.good + v.ok + v.minor + v.mistake + v.blunder).toBe(rep.decisions);
+    expect(v.brilliant + v.best + v.excellent + v.good + v.inaccuracy + v.mistake + v.blunder).toBe(rep.decisions);
+    expect(rep.avgAccuracy).toBeGreaterThan(0);
+    expect(rep.avgAccuracy).toBeLessThanOrEqual(100);
+    for (const r of reviews) for (const d of r.decisions) if (d.isBest) expect(['best', 'brilliant']).toContain(d.verdict);
   });
 
   it('빈 입력도 안전하다', () => {
@@ -239,17 +244,31 @@ describe('AI 코치 — 판정 규칙', () => {
     expect(severityOf(0.2, 0.3)).toBeCloseTo(1.5);
   });
 
-  it('판정 구간', () => {
-    expect(verdictOf(3, 0.5, 'call')).toBe('blunder');
-    expect(verdictOf(1.2, 0.5, 'call')).toBe('mistake');
-    expect(verdictOf(0.4, 0.5, 'call')).toBe('minor');
-    expect(verdictOf(0.1, 0.5, 'call')).toBe('ok');
-    expect(verdictOf(0, 0.8, 'bet')).toBe('good');
-    expect(verdictOf(0, 0.2, 'fold')).toBe('good');
-    expect(verdictOf(0, 0.5, 'fold')).toBe('ok');
+  it('판정 구간 (체스 복기식)', () => {
+    expect(verdictOf(3, false, false)).toBe('blunder');
+    expect(verdictOf(1.2, false, false)).toBe('mistake');
+    expect(verdictOf(0.4, false, false)).toBe('inaccuracy');
+    expect(verdictOf(0.15, false, false)).toBe('good');
+    expect(verdictOf(0.05, false, false)).toBe('excellent');
+    expect(verdictOf(0, true, false)).toBe('best');
+    expect(verdictOf(0, true, true)).toBe('brilliant');
+    expect(accuracyOf(0)).toBe(100);
+    expect(accuracyOf(1)).toBeCloseTo(60.65, 1);
     expect(scoreOf(1)).toBe(85);
     expect(scoreOf(2.5)).toBe(63); // 62.5 반올림
     expect(scoreOf(10)).toBe(0);
+  });
+
+  it('탁월 판정의 네 가지 근거', () => {
+    const base = { street: 'river' as const, pot: 2000, callAmount: 1000, potOdds: 1 / 3 };
+    expect(brilliantReason({ ...base, kind: 'fold', equity: 0.25, equityVsRandom: 0.62 })).toMatch(/레인지를 읽은 폴드/);
+    expect(brilliantReason({ ...base, kind: 'fold', equity: 0.25, equityVsRandom: 0.4 })).toBeNull();
+    expect(brilliantReason({ ...base, kind: 'call', equity: 0.36, equityVsRandom: null })).toMatch(/히어로 콜/);
+    expect(brilliantReason({ ...base, kind: 'call', equity: 0.6, equityVsRandom: null })).toBeNull();
+    expect(brilliantReason({ ...base, kind: 'bet', equity: 0.2, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/블러핑/);
+    expect(brilliantReason({ ...base, kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/얇은 밸류/);
+    expect(brilliantReason({ ...base, street: 'flop', kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toBeNull();
+    expect(brilliantReason({ ...base, kind: 'check', equity: 0.6, equityVsRandom: null })).toBeNull();
   });
 
   it('분류: 심각도 0.25 미만은 태그 없음', () => {

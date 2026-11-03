@@ -13,7 +13,7 @@ const ME = '#3987e5';
 const GRID = 'rgba(255,255,255,0.08)';
 const AXIS = 'rgba(255,255,255,0.5)';
 const tooltipStyle = { background: '#101814', border: '1px solid #2c3a33', borderRadius: 6, fontSize: 12 };
-const VERDICTS: Verdict[] = ['good', 'ok', 'minor', 'mistake', 'blunder'];
+const VERDICTS: Verdict[] = ['brilliant', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -102,10 +102,10 @@ export function CoachScreen() {
         <div className="coach-overview">
           <ScoreRing score={rep.avgScore === null ? null : Math.round(rep.avgScore)} size={96} />
           <div className="tiles">
-            <Tile label="평균 점수" value={rep.avgScore === null ? '–' : rep.avgScore.toFixed(1)} sub={`${rep.handsScored}핸드 (결정이 있던 핸드)`} />
+            <Tile label="정확도" value={rep.avgAccuracy === null ? '–' : `${rep.avgAccuracy.toFixed(1)}%`} sub={`결정 ${rep.decisions}번 평균 · 평균 점수 ${rep.avgScore === null ? '–' : rep.avgScore.toFixed(0)}`} />
             <Tile label="실수 · 큰 실수" value={`${mistakes}번`} sub={`결정 ${rep.decisions}번 중 ${pct(rep.decisions ? mistakes / rep.decisions : 0, 0)}`} />
             <Tile label="기대값 손실" value={`${rep.totalLossBB.toFixed(1)}BB`} sub={rep.lossPer100 === null ? '' : `100핸드당 ${rep.lossPer100.toFixed(0)}BB`} />
-            <Tile label="좋은 선택" value={`${rep.verdictCounts.good}번`} sub="강한 패 베팅 · 낮은 승률 폴드" />
+            <Tile label="최선 · 탁월" value={`${rep.verdictCounts.best + rep.verdictCounts.brilliant}번`} sub={`탁월 ${rep.verdictCounts.brilliant}번`} />
           </div>
         </div>
         <VerdictBar counts={rep.verdictCounts} total={rep.decisions} />

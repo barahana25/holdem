@@ -67,10 +67,28 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
     go(j >= 0 ? j + 1 : last);
   };
 
+  // 지금 단계까지 적용된 사람 행동 중 마지막 것의 코치 평가
+  const review = useCoach((s) => s.byHand[rec.id]);
+  const reviewAll = useCoach((s) => s.reviewAll);
+  useEffect(() => {
+    if (!review) reviewAll([rec]);
+  }, [rec, review, reviewAll]);
+  // 내 행동 단계의 위치 (n번째 결정 ↔ steps[humanSteps[n]]). 그 직전 장면으로 가면 "이 자리에서" 비교를 보인다
+  const humanSteps = useMemo(() => steps.flatMap((s, k) => (s.kind === 'engine' && s.event.t === 'action' && s.event.seat === 0 ? [k] : [])), [steps]);
+  const atDecision = humanSteps.indexOf(index);
+  const applied = humanSteps.filter((k) => k < index).length;
+  const mode: 'before' | 'after' | null = atDecision >= 0 ? 'before' : applied > 0 ? 'after' : null;
+  const decision = mode === 'before' ? review?.decisions[atDecision] ?? null : mode === 'after' ? review?.decisions[applied - 1] ?? null : null;
+  const jumpDecision = (n: number) => humanSteps[n] !== undefined && go(humanSteps[n]!);
+  const prevDecision = () => jumpDecision(atDecision >= 0 ? atDecision - 1 : applied - 1);
+  const nextDecision = () => jumpDecision(atDecision >= 0 ? atDecision + 1 : applied);
+
   useHotkeys(
     {
       ArrowRight: () => go(index + 1),
       ArrowLeft: () => go(index - 1),
+      ArrowUp: prevDecision,
+      ArrowDown: nextDecision,
       ' ': () => (index >= last ? (go(0), setPlaying(true)) : setPlaying((p) => !p)),
       Home: () => go(0),
       End: () => go(last),
@@ -82,14 +100,6 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
   const eq = rec.equity.find((e) => e.street === v.street);
   const r = rec.result;
 
-  // 지금 단계까지 적용된 사람 행동 중 마지막 것의 코치 평가
-  const review = useCoach((s) => s.byHand[rec.id]);
-  const reviewAll = useCoach((s) => s.reviewAll);
-  useEffect(() => {
-    if (!review) reviewAll([rec]);
-  }, [rec, review, reviewAll]);
-  const humanActs = steps.slice(0, index).filter((s) => s.kind === 'engine' && s.event.t === 'action' && s.event.seat === 0).length;
-  const decision = humanActs > 0 ? review?.decisions[humanActs - 1] ?? null : null;
 
   return (
     <div className="replay-main">
@@ -110,6 +120,8 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
         </button>
         <button className="btn" onClick={() => go(index + 1)} title="다음 (→)">▶</button>
         <button className="btn" onClick={nextStreet} title="다음 스트리트">⏭</button>
+        <button className="btn" onClick={prevDecision} disabled={!humanSteps.length} title="이전 내 결정 (↑)">◀ 결정</button>
+        <button className="btn" onClick={nextDecision} disabled={!humanSteps.length} title="다음 내 결정 (↓)">결정 ▶</button>
         <input type="range" min={0} max={last} value={index} onChange={(e) => go(Number(e.target.value))} aria-label="재생 위치" />
         <span className="muted small">{index} / {last}</span>
         <label className="check">
@@ -128,9 +140,7 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
         </span>
         {r.descriptions && <span>나 {r.descriptions[0]} · AI {r.descriptions[1]}</span>}
       </div>
-      {review && review.decisions.length > 0 && (
-        <CoachNote review={review} decision={decision} />
-      )}
+      {review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />}
     </div>
   );
 }

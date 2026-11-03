@@ -1,5 +1,6 @@
 import { allInReasonable, buildOptions, DIFFICULTY, equityVsRange, estimateRangeTop, potOdds, raiseEV } from '../ai';
 import { parseCards } from '../cards';
+import { monteCarloEquity } from '../equity';
 import { evaluate } from '../evaluator';
 import { type Action, applyAction, createMatch, type LoggedAction, type MatchState, type PlayerView, startHand, toPlayerView } from '../game';
 import { deckFromRecord, type HandRecord } from '../records';
@@ -26,7 +27,9 @@ export const OVERBET_LIMIT = 2;
 const K_FOLD_BASE = 1;
 
 const STREET_KO = { preflop: '프리플랍', flop: '플랍', turn: '턴', river: '리버', showdown: '쇼다운' } as const;
-const VERDICT_WORD: Record<Verdict, string> = { good: '좋은 선택', ok: '무난', minor: '아쉬움', mistake: '실수', blunder: '큰 실수' };
+const VERDICT_WORD: Record<Verdict, string> = { brilliant: '탁월', best: '최선', excellent: '훌륭', good: '좋음', inaccuracy: '부정확', mistake: '실수', blunder: '블런더' };
+/** 최선과 이 차이(BB) 이내면 같은 선택으로 본다 */
+const BEST_EPS_BB = 0.02;
 
 /**
  * 심각도: 손실을 BB와 팟 두 척도로 보고 더 나쁜 쪽을 택한다.
@@ -35,14 +38,47 @@ const VERDICT_WORD: Record<Verdict, string> = { good: '좋은 선택', ok: '무�
  */
 export const severityOf = (lossBB: number, lossPot: number) => Math.max(lossBB / 2, lossPot / 0.2);
 
-/** 심각도 → 판정 */
-export function verdictOf(severity: number, equity: number, takenKind: LoggedAction['kind']): Verdict {
+/** 심각도 → 판정 (체스 복기식, D-031) */
+export function verdictOf(severity: number, isBest: boolean, brilliant: boolean): Verdict {
   if (severity >= 2.5) return 'blunder';
   if (severity >= 1) return 'mistake';
-  if (severity >= 0.25) return 'minor';
-  // 손실이 거의 없는 결정 중 "잘했다"고 짚어 줄 만한 것: 큰 승률로 베팅, 낮은 승률로 폴드
-  if (severity < 0.05 && ((equity >= 0.7 && (takenKind === 'bet' || takenKind === 'raise')) || (equity < 0.3 && takenKind === 'fold'))) return 'good';
-  return 'ok';
+  if (severity >= 0.25) return 'inaccuracy';
+  if (brilliant) return 'brilliant';
+  if (isBest) return 'best';
+  if (severity < 0.1) return 'excellent';
+  return 'good';
+}
+
+/** 결정 정확도: 심각도 0 → 100, 0.25 → 88, 1 → 61, 2.5 → 29 */
+export const accuracyOf = (severity: number) => 100 * Math.exp(-0.5 * severity);
+
+/**
+ * 탁월: 최선이면서 겉보기와 다른 선택. 결과(이겼는지)가 아니라 결정의 성격으로 정한다.
+ *  - 레인지를 읽은 폴드: 무작위 상대 기준 승률은 높은데(≥ 55%) 상대 레인지 기준으로는 팟 오즈에 못 미쳐 접음
+ *  - 히어로 콜: 팟의 절반이 넘는 베팅을 팟 오즈를 간신히(8%p 이내) 넘기는 승률로 콜
+ *  - +EV 블러핑: 승률 30% 미만인데 베팅·레이즈의 기대값이 가장 큼 (상대가 접을 가능성 덕분)
+ *  - 얇은 밸류 베팅: 리버에서 승률 55~70%로 베팅·레이즈가 최선
+ */
+export function brilliantReason(a: {
+  kind: LoggedAction['kind'];
+  street: PlayerView['street'];
+  equity: number;
+  potOdds: number;
+  callAmount: number;
+  pot: number;
+  /** 무작위 상대 기준 승률 (폴드일 때만 계산) */
+  equityVsRandom: number | null;
+}): string | null {
+  const e = (x: number) => `${(x * 100).toFixed(0)}%`;
+  if (a.kind === 'fold' && a.callAmount > 0 && a.equityVsRandom !== null && a.equityVsRandom >= 0.55 && a.equity < a.potOdds)
+    return `레인지를 읽은 폴드: 아무 패나 상대로는 승률 ${e(a.equityVsRandom)}인 패지만, 상대가 이렇게 플레이한 레인지 상대로는 ${e(a.equity)}로 팟 오즈 ${e(a.potOdds)}에 못 미칩니다.`;
+  if (a.kind === 'call' && a.callAmount >= 0.5 * (a.pot - a.callAmount) && a.equity >= a.potOdds && a.equity < a.potOdds + 0.08)
+    return `히어로 콜: 큰 베팅을 팟 오즈 ${e(a.potOdds)}를 간신히 넘기는 승률 ${e(a.equity)}로 받았습니다. 접기 쉬운 자리에서 정확한 계산입니다.`;
+  if ((a.kind === 'bet' || a.kind === 'raise') && a.equity < 0.3)
+    return `기대값 있는 블러핑: 승률 ${e(a.equity)}로 낮지만 상대가 접을 가능성 덕분에 공격이 최선입니다.`;
+  if ((a.kind === 'bet' || a.kind === 'raise') && a.street === 'river' && a.equity >= 0.55 && a.equity < 0.7)
+    return `얇은 밸류 베팅: 승률 ${e(a.equity)}의 애매한 패로 상대의 더 약한 패에게 콜을 받아냅니다.`;
+  return null;
 }
 
 function labelOf(a: LoggedAction): string {
@@ -90,10 +126,10 @@ function describe(d: Omit<DecisionReview, 'note'>): string {
     case 'sizing':
       return `공격은 맞지만 크기가 아쉽습니다. ${d.bestLabel}이 ${loss}BB 더 좋았습니다.`;
   }
-  if (d.verdict === 'good') return d.taken.kind === 'fold' ? `승률 ${e}에서 깔끔하게 접었습니다.` : `승률 ${e}의 강한 패로 가치를 뽑아냈습니다.`;
+  if (d.isBest) return d.callAmount > 0 ? `${d.takenLabel}이 최선입니다 (승률 ${e}, 팟 오즈 ${odds}).` : `${d.takenLabel}이 최선입니다 (승률 ${e}).`;
   return d.callAmount > 0
-    ? `승률 ${e} vs 팟 오즈 ${odds}. ${d.takenLabel}은 최선(${d.bestLabel})과 거의 같습니다.`
-    : `${d.takenLabel}. 최선(${d.bestLabel})과 차이 ${loss}BB.`;
+    ? `승률 ${e} vs 팟 오즈 ${odds}. ${d.takenLabel}도 괜찮지만 최선은 ${d.bestLabel}입니다 (차이 ${loss}BB).`
+    : `${d.takenLabel}도 괜찮지만 최선은 ${d.bestLabel}입니다 (차이 ${loss}BB).`;
 }
 
 /** 한 시점의 사람 결정을 평가 */
@@ -160,7 +196,15 @@ export function reviewDecision(
   // 주의 문구가 붙은 선택: 모델이 매긴 EV를 믿지 않으므로 최소 '아쉬움' 수준으로 둔다
   if (caveat) severity = Math.max(severity, 0.25);
 
-  const verdict = verdictOf(severity, equity, taken.kind);
+  const isBest = !caveat && best.ev - evTaken <= BEST_EPS_BB * bb;
+  const odds = potOdds(pot, call);
+  let brilliant: string | null = null;
+  if (isBest) {
+    // 폴드의 "겉보기 승률"만 추가로 계산한다 (무작위 상대, 1,500회)
+    const vr = taken.kind === 'fold' && view.board.length >= 3 ? monteCarloEquity({ hero: view.hole, board: view.board, seed: `${seed}/vr`, iterations: 1500 }).equity : null;
+    brilliant = brilliantReason({ kind: taken.kind, street: view.street, equity, potOdds: odds, callAmount: call, pot, equityVsRandom: vr });
+  }
+  const verdict = verdictOf(severity, isBest, brilliant !== null);
   const tag = caveat ? 'aggressive' : classify(taken, best, severity, equity);
 
   const oppAhead = view.board.length >= 3 ? evaluate([...oppHole, ...view.board]) > evaluate([...view.hole, ...view.board]) : false;
@@ -172,7 +216,7 @@ export function reviewDecision(
     takenLabel: labelOf(taken),
     equity,
     rangeTop,
-    potOdds: potOdds(pot, call),
+    potOdds: odds,
     callAmount: call,
     pot,
     bb,
@@ -184,11 +228,13 @@ export function reviewDecision(
     lossPot,
     severity,
     verdict,
+    isBest,
+    accuracy: accuracyOf(severity),
     tag,
     caveat,
     oppAhead,
   };
-  return { ...partial, note: describe(partial) };
+  return { ...partial, note: brilliant ?? describe(partial) };
 }
 
 /** 핸드 점수: 100에서 결정별 심각도 합 × 15를 뺀다. 실수(1.0) 하나 = 85점, 큰 실수(2.5) = 63점 */
@@ -218,14 +264,15 @@ export function reviewHand(rec: HandRecord, opts: ReviewOptions = {}): HandRevie
   const severity = decisions.reduce((s, d) => s + d.severity, 0);
   const worst = decisions.reduce<DecisionReview | null>((w, d) => (d.severity > (w?.severity ?? 0) ? d : w), null);
   const score = decisions.length ? scoreOf(severity) : null;
+  const accuracy = decisions.length ? decisions.reduce((s, d) => s + d.accuracy, 0) / decisions.length : null;
 
   let headline: string;
   if (!decisions.length) headline = '이 핸드에서는 결정할 차례가 없었습니다.';
   else if (worst && worst.severity >= 0.25) headline = `${STREET_KO[worst.street]} ${worst.takenLabel} — ${VERDICT_WORD[worst.verdict]} (−${worst.lossBB.toFixed(1)}BB)`;
   else {
-    const good = decisions.find((d) => d.verdict === 'good');
-    headline = good ? `${STREET_KO[good.street]} ${good.takenLabel} — ${VERDICT_WORD.good}` : '큰 실수 없이 잘 플레이했습니다.';
+    const star = decisions.find((d) => d.verdict === 'brilliant') ?? decisions.find((d) => d.verdict === 'best' && d.taken.kind !== 'check');
+    headline = star ? `${STREET_KO[star.street]} ${star.takenLabel} — ${VERDICT_WORD[star.verdict]}` : '모든 결정이 최선에 가깝습니다.';
   }
 
-  return { handId: rec.id, handNo: rec.handNo, startedAt: rec.startedAt, decisions, lossBB, severity, score, worst, headline };
+  return { handId: rec.id, handNo: rec.handNo, startedAt: rec.startedAt, decisions, lossBB, severity, score, accuracy, worst, headline };
 }

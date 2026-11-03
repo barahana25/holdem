@@ -10,8 +10,13 @@ export type MistakeTag =
   | 'aggressive' // 약한 패로 베팅·레이즈
   | 'sizing'; // 베팅·레이즈는 맞았지만 크기가 손해
 
-/** 기대값 손실(BB)에 따른 판정 */
-export type Verdict = 'good' | 'ok' | 'minor' | 'mistake' | 'blunder';
+/**
+ * 판정 (체스 복기식, D-031)
+ *  탁월 brilliant: 최선이면서 겉보기와 다른 선택(레인지를 읽은 폴드, 히어로 콜, +EV 블러핑, 얇은 밸류 베팅)
+ *  최선 best: 코치가 꼽은 최선과 같은 선택  ·  훌륭 excellent: 심각도 < 0.1  ·  좋음 good: < 0.25
+ *  부정확 inaccuracy: < 1  ·  실수 mistake: < 2.5  ·  블런더 blunder: ≥ 2.5
+ */
+export type Verdict = 'brilliant' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
 
 export interface OptionReview {
   label: string;
@@ -46,6 +51,10 @@ export interface DecisionReview {
   /** 심각도 = max(lossBB/2, lossPot/0.2). 1 = 실수 문턱, 2.5 = 큰 실수 */
   severity: number;
   verdict: Verdict;
+  /** 선택이 코치의 최선과 같은가 (EV 차이 0.02BB 이내) */
+  isBest: boolean;
+  /** 결정 정확도 0~100 = 100·e^(−0.5·severity). 핸드·전체 정확도는 이 값의 평균 */
+  accuracy: number;
   tag: MistakeTag | null;
   /** 모델이 믿을 만하게 평가하지 못하는 선택(깊은 스택 올인·문턱 밖 리레이즈)이면 이유 */
   caveat: string | null;
@@ -66,6 +75,8 @@ export interface HandReview {
   severity: number;
   /** 0~100. 결정이 없던 핸드는 null */
   score: number | null;
+  /** 결정 정확도 평균 (체스 복기의 정확도). 결정이 없으면 null */
+  accuracy: number | null;
   /** 가장 손실이 큰 결정 */
   worst: DecisionReview | null;
   /** 핸드 끝에 보여 줄 한 줄 코멘트 */
@@ -101,6 +112,8 @@ export interface CoachReport {
   handsScored: number;
   decisions: number;
   avgScore: number | null;
+  /** 전체 결정의 정확도 평균 */
+  avgAccuracy: number | null;
   totalLossBB: number;
   /** 100핸드당 손실 BB (bb/100) */
   lossPer100: number | null;

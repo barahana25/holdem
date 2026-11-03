@@ -9,7 +9,9 @@ import { pct, STREET_NAME, won } from '../format';
 
 // AI 코치: 핸드가 끝나면 내 결정을 하나씩 평가해 점수·판정·한 줄 조언을 보여준다 (D-028)
 
-export const VERDICT_LABEL: Record<Verdict, string> = { good: '좋은 선택', ok: '무난', minor: '아쉬움', mistake: '실수', blunder: '큰 실수' };
+export const VERDICT_LABEL: Record<Verdict, string> = { brilliant: '탁월', best: '최선', excellent: '훌륭', good: '좋음', inaccuracy: '부정확', mistake: '실수', blunder: '블런더' };
+/** 체스 복기처럼 기호도 함께 (색만으로 구분하지 않는다) */
+export const VERDICT_ICON: Record<Verdict, string> = { brilliant: '!!', best: '★', excellent: '✓', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
 
 /** 점수 색: 80 이상 파랑(좋음) → 60 금색 → 그 아래 주황 */
 export function scoreTone(score: number): string {
@@ -42,8 +44,13 @@ export function ScoreRing({ score, size = 64 }: { score: number | null; size?: n
   );
 }
 
-export function VerdictChip({ verdict }: { verdict: Verdict }) {
-  return <span className={`verdict verdict-${verdict}`}>{VERDICT_LABEL[verdict]}</span>;
+export function VerdictChip({ verdict, iconOnly = false }: { verdict: Verdict; iconOnly?: boolean }) {
+  return (
+    <span className={`verdict verdict-${verdict}${iconOnly ? ' icon-only' : ''}`} title={VERDICT_LABEL[verdict]}>
+      <i>{VERDICT_ICON[verdict]}</i>
+      {!iconOnly && VERDICT_LABEL[verdict]}
+    </span>
+  );
 }
 
 /** 결정 하나의 상세: 후보별 EV 표 */
@@ -95,6 +102,7 @@ export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; def
         <span className="d-street">{STREET_NAME[d.street]}</span>
         <span className="d-action">{d.takenLabel}</span>
         <VerdictChip verdict={d.verdict} />
+        {!d.isBest && <span className="d-best">최선 {d.bestLabel}</span>}
         <span className="d-loss">{d.lossBB >= 0.05 ? `−${d.lossBB.toFixed(1)}BB` : ''}</span>
         <span className="d-caret">{open ? '▾' : '▸'}</span>
       </button>
@@ -128,15 +136,52 @@ export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; def
   );
 }
 
-/** 리플레이 화면: 현재 단계까지의 마지막 내 결정 */
-export function CoachNote({ review, decision }: { review: HandReview; decision: DecisionReview | null }) {
+/**
+ * 리플레이 화면의 복기 (체스 복기식, D-031)
+ *  - 내 결정 목록: 기호로 판정을 보이고, 누르면 그 결정 직전 장면으로 이동
+ *  - mode 'before': 행동 직전 장면 → "이 자리에서 최선은 X, 당신은 Y"
+ *  - mode 'after': 행동이 적용된 뒤 → 그 결정의 평가
+ */
+export function CoachNote({ review, decision, mode, onJump }: { review: HandReview; decision: DecisionReview | null; mode: 'before' | 'after' | null; onJump: (n: number) => void }) {
+  const idx = decision ? review.decisions.indexOf(decision) : -1;
   return (
     <section className="panel coach-note">
       <header className="panel-head">
-        <h2>코치</h2>
-        <span className="muted small">이 핸드 {review.score ?? '–'}점 · {review.headline}</span>
+        <h2>복기</h2>
+        <span className="muted small">
+          이 핸드 {review.score ?? '–'}점 · 정확도 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · {review.headline}
+        </span>
       </header>
-      {decision ? <DecisionRow key={decision.actionIndex} d={decision} /> : <div className="muted small">내가 행동한 뒤의 단계로 이동하면 그 결정의 평가가 나타납니다.</div>}
+      <div className="move-list" role="list" aria-label="내 결정">
+        {review.decisions.map((d, n) => (
+          <button key={d.actionIndex} role="listitem" className={`move${n === idx ? ' on' : ''}`} onClick={() => onJump(n)} title={`${VERDICT_LABEL[d.verdict]} · ${d.note}`}>
+            <VerdictChip verdict={d.verdict} iconOnly />
+            <span className="move-street">{STREET_NAME[d.street]}</span>
+            <span className="move-action">{d.takenLabel}</span>
+          </button>
+        ))}
+      </div>
+      {decision ? (
+        <>
+          {mode === 'before' && (
+            <div className={`vs-line verdict-bg-${decision.verdict}`}>
+              <span className="muted">이 자리에서</span>
+              <span>
+                최선 <b>{decision.bestLabel}</b>
+              </span>
+              <span className="muted">·</span>
+              <span>
+                당신 <b>{decision.takenLabel}</b>
+              </span>
+              <VerdictChip verdict={decision.verdict} />
+              {decision.lossBB >= 0.05 && <span className="d-loss">−{decision.lossBB.toFixed(1)}BB</span>}
+            </div>
+          )}
+          <DecisionRow key={decision.actionIndex} d={decision} defaultOpen={mode === 'before'} />
+        </>
+      ) : (
+        <div className="muted small">위 목록에서 결정을 누르면 그 장면으로 이동해 최선과 비교합니다.</div>
+      )}
     </section>
   );
 }
@@ -170,13 +215,13 @@ export function CoachPanel() {
               <div className="coach-head">
                 <div className="coach-headline">{current.headline}</div>
                 <div className="muted small">
-                  결정 {current.decisions.length}번 · 손실 {current.lossBB.toFixed(1)}BB
+                  정확도 {current.accuracy === null ? '–' : `${current.accuracy.toFixed(0)}%`} · 결정 {current.decisions.length}번 · 손실 {current.lossBB.toFixed(1)}BB
                 </div>
               </div>
             </div>
             <div className="decision-list">
               {current.decisions.map((d) => (
-                <DecisionRow key={d.actionIndex} d={d} defaultOpen={current.worst === d && d.verdict !== 'ok' && d.verdict !== 'good'} />
+                <DecisionRow key={d.actionIndex} d={d} defaultOpen={current.worst === d && d.severity >= 0.25} />
               ))}
             </div>
           </motion.div>

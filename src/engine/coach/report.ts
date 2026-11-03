@@ -32,7 +32,7 @@ export const TAG_INFO: Record<MistakeTag, { title: string; advice: string }> = {
 };
 
 const STREETS: Street[] = ['preflop', 'flop', 'turn', 'river'];
-const VERDICTS: Verdict[] = ['good', 'ok', 'minor', 'mistake', 'blunder'];
+const VERDICTS: Verdict[] = ['brilliant', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
 export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
   const sorted = [...reviews].sort((a, b) => a.startedAt - b.startedAt || a.handNo - b.handNo);
@@ -90,9 +90,11 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
   const facing = all.filter((x) => x.decision.callAmount > 0);
   const facingOk = facing.filter((x) => x.decision.severity < 0.25).length;
   if (facing.length >= 5 && facingOk / facing.length >= 0.8) strengths.push(`상대 베팅을 받았을 때 ${Math.round((facingOk / facing.length) * 100)}%를 팟 오즈에 맞게 결정했습니다.`);
-  const goodBets = all.filter((x) => x.decision.verdict === 'good' && (x.decision.taken.kind === 'bet' || x.decision.taken.kind === 'raise')).length;
+  const brilliant = all.filter((x) => x.decision.verdict === 'brilliant').length;
+  if (brilliant >= 1) strengths.push(`탁월한 결정이 ${brilliant}번 있습니다 (레인지를 읽은 폴드·히어로 콜·+EV 블러핑·얇은 밸류 베팅).`);
+  const goodBets = all.filter((x) => x.decision.isBest && x.decision.equity >= 0.7 && (x.decision.taken.kind === 'bet' || x.decision.taken.kind === 'raise')).length;
   if (goodBets >= 3) strengths.push(`강한 패로 가치를 뽑아낸 베팅이 ${goodBets}번 있습니다.`);
-  const goodFolds = all.filter((x) => x.decision.verdict === 'good' && x.decision.taken.kind === 'fold').length;
+  const goodFolds = all.filter((x) => x.decision.isBest && x.decision.equity < 0.3 && x.decision.taken.kind === 'fold').length;
   if (goodFolds >= 3) strengths.push(`낮은 승률에서 깔끔하게 접은 폴드가 ${goodFolds}번 있습니다.`);
   for (const t of Object.keys(TAG_INFO) as MistakeTag[]) {
     if (all.length >= 20 && !tagMap.has(t)) strengths.push(`'${TAG_INFO[t].title}' 유형의 실수가 없습니다.`);
@@ -103,6 +105,7 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
     handsScored: scored.length,
     decisions: all.length,
     avgScore: scored.length ? scored.reduce((s, r) => s + r.score!, 0) / scored.length : null,
+    avgAccuracy: all.length ? all.reduce((s, x) => s + x.decision.accuracy, 0) / all.length : null,
     totalLossBB,
     lossPer100: scored.length ? (totalLossBB / scored.length) * 100 : null,
     verdictCounts,
