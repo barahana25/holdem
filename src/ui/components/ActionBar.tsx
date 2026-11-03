@@ -87,7 +87,7 @@ export function ActionBar({ active }: { active: boolean }) {
   const allInCall = legal && !legal.canRaise && legal.canAllIn;
 
   return (
-    <div className={`action-bar${disabled ? ' waiting' : ''}`}>
+    <div className={`action-bar${disabled ? ' waiting' : ' your-turn'}`}>
       <div className="ab-buttons">
         <button className="btn fold" disabled={!legal?.canFold} onClick={() => act({ type: 'fold' })}>
           폴드 <kbd>F</kbd>

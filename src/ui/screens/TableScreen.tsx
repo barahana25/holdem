@@ -9,6 +9,8 @@ import { CoachPanel } from '../components/CoachPanel';
 import { EquityPanel } from '../components/EquityPanel';
 import { Table } from '../components/Table';
 import { won } from '../format';
+import { unlockAudio } from '../sound/player';
+import { useEffect } from 'react';
 
 function DebugToggle() {
   const show = useSettings((s) => s.showAiDebug);
@@ -76,12 +78,25 @@ function MatchOverOverlay() {
 export function TableScreen({ active }: { active: boolean }) {
   const visual = useGame((s) => s.visual);
   const thinking = useGame((s) => s.thinking);
+  const phase = useGame((s) => s.phase);
+  const sound = useSettings((s) => s.sound);
+  // 브라우저는 사용자 입력 전엔 소리를 막는다. 첫 클릭·키 입력에서 AudioContext를 열어 둔다
+  useEffect(() => {
+    if (!sound) return;
+    const open = () => unlockAudio();
+    window.addEventListener('pointerdown', open, { once: true });
+    window.addEventListener('keydown', open, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', open);
+      window.removeEventListener('keydown', open);
+    };
+  }, [sound]);
   return (
     <div className="table-screen">
       <div className="table-col">
         <MatchInfo />
         <div className="table-wrap">
-          <Table visual={visual} thinking={thinking} />
+          <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} />
           <MatchOverOverlay />
         </div>
         <ActionBar active={active} />

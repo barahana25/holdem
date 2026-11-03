@@ -15,6 +15,8 @@ import { buildHandRecord, type MatchRecord, SCHEMA_VERSION } from '../engine/rec
 import { randomSeed } from '../engine/rng';
 import { abandonOpenMatches, newId, saveHand, saveMatch } from '../services/records';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState, type VisualStep } from '../ui/director/visual';
+import { playSound, playSounds } from '../ui/sound/player';
+import { soundsForStep } from '../ui/sound/sounds';
 import { useCoach } from './coachStore';
 import { useEquity, whenEquityIdle } from './equityStore';
 import { matchConfigFrom, scaled, useSettings } from './settingsStore';
@@ -67,8 +69,10 @@ export const useGame = create<GameStore>()((set, get) => {
     set({ phase: 'animating' });
     while (queue.length) {
       const step = queue.shift()!;
-      const visual = applyStep(get().visual, step);
+      const prev = get().visual;
+      const visual = applyStep(prev, step);
       set({ visual });
+      if (useSettings.getState().sound) playSounds(soundsForStep(step, prev, visual));
       onStepShown(step, visual);
       const ms = scaled(stepDuration(step), speed());
       if (ms > 0) await sleep(ms);
@@ -117,7 +121,10 @@ export const useGame = create<GameStore>()((set, get) => {
       }
       return;
     }
-    if (h.toAct === 0) return set({ phase: 'human', thinking: null });
+    if (h.toAct === 0) {
+      if (useSettings.getState().sound) playSound('turn');
+      return set({ phase: 'human', thinking: null });
+    }
     if (h.toAct === 1) void aiTurn(gen);
   }
 

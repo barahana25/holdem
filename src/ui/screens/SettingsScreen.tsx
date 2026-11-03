@@ -82,6 +82,12 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
+        <Row label="효과음" hint="카드·칩·결과 소리 (파일 없이 Web Audio로 합성)">
+          <label className="switch">
+            <input type="checkbox" checked={s.sound} onChange={(e) => s.update({ sound: e.target.checked })} />
+            <span />
+          </label>
+        </Row>
         <Row label="AI 코치 피드백" hint="핸드가 끝나면 내 결정을 평가해 점수와 한 줄 조언을 보여줍니다">
           <label className="switch">
             <input type="checkbox" checked={s.showCoach} onChange={(e) => s.update({ showCoach: e.target.checked })} />

@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { describeScore, handName } from '../../engine/evaluator';
 import type { Seat } from '../../engine/game';
 import { useSettings } from '../../store/settingsStore';
 import type { VCard, VChips, VisualState } from '../director/visual';
-import { currentHandLabel, won } from '../format';
+import { currentHandLabel, STREET_NAME, won } from '../format';
 import { CARD, CHIP_POS, cardPose, DEALER_BUTTON, DECK_POS, SEAT_PANEL, STAGE } from '../table/layout';
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChipStack } from './ChipStack';
@@ -157,7 +157,26 @@ function DealerButton({ dealer, handNo, speed }: { dealer: Seat | null; handNo: 
   );
 }
 
-function SeatPanel({ seat, v, thinking }: { seat: Seat; v: VisualState; thinking: boolean }) {
+/** 잠깐 보였다 사라지는 안내 (플랍·턴·리버, 블라인드 상승) */
+function useToast(v: VisualState): { key: string; text: string; sub?: string } | null {
+  const [toast, setToast] = useState<{ key: string; text: string; sub?: string } | null>(null);
+  const prevLevel = useRef(v.level);
+  const prevHand = useRef(v.handNo);
+  useEffect(() => {
+    let next: typeof toast = null;
+    if (v.street === 'flop' || v.street === 'turn' || v.street === 'river') next = { key: `${v.handNo}-${v.street}`, text: STREET_NAME[v.street] };
+    if (v.handNo !== prevHand.current && v.handNo > 1 && v.level > prevLevel.current) next = { key: `lvl-${v.handNo}`, text: '블라인드 상승', sub: `${won(v.sb)} / ${won(v.bb)}` };
+    prevLevel.current = v.level;
+    prevHand.current = v.handNo;
+    if (!next) return;
+    setToast(next);
+    const t = setTimeout(() => setToast((cur) => (cur?.key === next!.key ? null : cur)), 1100);
+    return () => clearTimeout(t);
+  }, [v.street, v.handNo, v.level, v.sb, v.bb]);
+  return toast;
+}
+
+function SeatPanel({ seat, v, thinking, turn = false }: { seat: Seat; v: VisualState; thinking: boolean; turn?: boolean }) {
   const pos = SEAT_PANEL[seat];
   const badge = v.badges[seat];
   const hole = v.cards.filter((c) => c.loc.at === 'hole' && c.loc.seat === seat && c.faceUp).map((c) => c.card);
@@ -166,7 +185,7 @@ function SeatPanel({ seat, v, thinking }: { seat: Seat; v: VisualState; thinking
   const sdScore = v.showdown?.scores[seat];
   const isWinner = v.result && (v.result.winner === seat || v.result.winner === 'split');
   return (
-    <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}`} style={{ left: pos.x, top: pos.y }}>
+    <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}${turn ? ' turn' : ''}`} style={{ left: pos.x, top: pos.y }}>
       <div className="avatar">
         {seat === 0 ? '나' : 'AI'}
         {thinking && <span className="think-ring" />}
@@ -229,9 +248,10 @@ function ResultBanner({ v }: { v: VisualState }) {
   );
 }
 
-/** 화면 상태(visual)만 받아 그린다. 게임 화면과 리플레이 화면이 같이 쓴다 */
-export function Table({ visual: v, thinking = null }: { visual: VisualState; thinking?: Seat | null }) {
+/** 화면 상태(visual)만 받아 그린다. 게임 화면과 리플레이 화면이 같이 쓴다. turn = 지금 행동할 좌석(강조) */
+export function Table({ visual: v, thinking = null, turn = null }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null }) {
   const speed = useSettings((s) => s.animSpeed);
+  const toast = useToast(v);
 
   const pileOffsets = new Map<string, number>();
   const counts: Record<string, number> = {};
@@ -264,8 +284,23 @@ export function Table({ visual: v, thinking = null }: { visual: VisualState; thi
         </div>
       )}
       <DealerButton dealer={v.dealer} handNo={v.handNo} speed={speed} />
-      <SeatPanel seat={1} v={v} thinking={thinking === 1} />
-      <SeatPanel seat={0} v={v} thinking={false} />
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.key}
+            className={`table-toast${toast.sub ? ' level' : ''}`}
+            initial={{ opacity: 0, scale: 0.8, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 1.05, y: -10 }}
+            transition={{ duration: 0.28 }}
+          >
+            <div>{toast.text}</div>
+            {toast.sub && <div className="toast-sub">{toast.sub}</div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <SeatPanel seat={1} v={v} thinking={thinking === 1} turn={turn === 1} />
+      <SeatPanel seat={0} v={v} thinking={false} turn={turn === 0} />
       <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} />}</AnimatePresence>
     </Stage>
   );

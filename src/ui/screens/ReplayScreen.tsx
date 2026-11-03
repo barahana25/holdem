@@ -10,6 +10,8 @@ import { ActionLog } from '../components/ActionLog';
 import { Table } from '../components/Table';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState } from '../director/visual';
 import { pct, STREET_NAME, won } from '../format';
+import { playSounds } from '../sound/player';
+import { soundsForStep } from '../sound/sounds';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useRecords } from '../hooks/useRecords';
 
@@ -23,6 +25,7 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const speed = useSettings((s) => s.animSpeed);
+  const sound = useSettings((s) => s.sound);
 
   const steps = useMemo(() => expandEvents(rec.events, { revealOpponent: reveal }), [rec, reveal]);
   // 각 단계까지 적용한 화면 상태를 미리 만들어 둔다 (앞뒤로 자유롭게 이동)
@@ -45,9 +48,13 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
       setPlaying(false);
       return;
     }
-    const t = setTimeout(() => setIndex((i) => i + 1), Math.max(scaled(stepDuration(steps[index]!), speed || 1), 60));
+    const t = setTimeout(() => {
+      // 다음 단계(steps[index])가 화면에 반영되는 시점에 그 단계의 소리를 낸다
+      if (sound) playSounds(soundsForStep(steps[index]!, states[index]!, states[index + 1]!));
+      setIndex((i) => i + 1);
+    }, Math.max(scaled(stepDuration(steps[index]!), speed || 1), 60));
     return () => clearTimeout(t);
-  }, [playing, index, states.length, steps, speed]);
+  }, [playing, index, states, steps, speed, sound]);
 
   const last = states.length - 1;
   const go = (i: number) => {
@@ -94,7 +101,7 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
           {verified ? '결정론 검증 통과' : '현재 엔진과 결과 다름'}
         </span>
       </div>
-      <Table visual={v} />
+      <Table visual={v} turn={null} />
       <div className="replay-controls">
         <button className="btn" onClick={() => go(0)} title="처음 (Home)">⏮</button>
         <button className="btn" onClick={() => go(index - 1)} title="이전 (←)">◀</button>

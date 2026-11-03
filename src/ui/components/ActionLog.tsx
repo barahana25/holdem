@@ -4,8 +4,9 @@ import type { LogEntry } from '../director/visual';
 export function ActionLog({ log, title = '행동 로그' }: { log: LogEntry[]; title?: string }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // 최신 Chrome의 scrollIntoView는 Promise를 돌려주므로 반환하지 않는다 (useEffect 정리 함수로 오인됨)
-    void end.current?.scrollIntoView({ block: 'nearest' });
+    // 로그 상자 안에서만 스크롤한다. scrollIntoView는 조상(문서)까지 움직여 좁은 화면에서 페이지가 로그 쪽으로 끌려 내려갔다 (D-030)
+    const box = end.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [log.length]);
 
   return (
