@@ -7,7 +7,7 @@ import { useCoach } from '../../store/coachStore';
 import { useNav } from '../../store/navStore';
 import { scaled, useSettings } from '../../store/settingsStore';
 import { ActionLog } from '../components/ActionLog';
-import { CoachNote, ReviewGuide } from '../components/CoachPanel';
+import { CoachNote, HandCoachReport, ReviewGuide, VerdictChip } from '../components/CoachPanel';
 import { MultiTable } from '../components/MultiTable';
 import { ShareButton } from '../components/ShareButton';
 import { Table } from '../components/Table';
@@ -81,9 +81,11 @@ function useReplay<S, St extends AnyStep>({ rec, steps, states, duration, sounds
 
   const review = useCoach((s) => s.byHand[rec.id]);
   const reviewAll = useCoach((s) => s.reviewAll);
+  const busy = useCoach((s) => s.progress !== null);
   useEffect(() => {
-    if (!review) reviewAll([rec]);
-  }, [rec, review, reviewAll]);
+    // 화면이 게임 전체를 평가하는 중이면 (목록의 점수) 그 작업을 끊지 않는다
+    if (!review && !busy) reviewAll([rec]);
+  }, [rec, review, reviewAll, busy]);
   // 내 행동 단계의 위치 (n번째 결정 ↔ steps[humanSteps[n]])
   const humanSteps = useMemo(() => steps.flatMap((s, k) => (isMine(s) ? [k] : [])), [steps]);
   const atDecision = humanSteps.indexOf(index);
@@ -149,10 +151,15 @@ function useReplay<S, St extends AnyStep>({ rec, steps, states, duration, sounds
     </div>
   );
 
-  const coach = guided ? (
-    <ReviewGuide review={review} decision={mode === 'before' ? decision : null} n={atDecision >= 0 ? atDecision : applied} atEnd={index >= last} playing={playing} onNext={guideNext} onRestart={startGuide} onExit={exitGuide} />
-  ) : (
-    review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />
+  const coach = (
+    <>
+      {guided ? (
+        <ReviewGuide review={review} decision={mode === 'before' ? decision : null} n={atDecision >= 0 ? atDecision : applied} atEnd={index >= last} playing={playing} onNext={guideNext} onRestart={startGuide} onExit={exitGuide} />
+      ) : (
+        review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />
+      )}
+      {review && <HandCoachReport review={review} onJump={jumpDecision} />}
+    </>
   );
 
   return { state: states[index]!, controls, coach };
@@ -281,6 +288,15 @@ export function ReplayScreen({ active }: { active: boolean }) {
   const currentMatch = matchId ?? matches[0]?.id ?? null;
   const hands = useMemo(() => all.filter((h) => h.matchId === currentMatch).sort((a, b) => a.handNo - b.handNo), [all, currentMatch]);
   const rec = hands.find((h) => h.id === handId) ?? hands.at(-1) ?? null;
+  // 핸드 목록에 점수·판정을 보이려고 이 게임의 핸드를 모두 평가한다 (D-043)
+  const byHand = useCoach((s) => s.byHand);
+  const reviewAll = useCoach((s) => s.reviewAll);
+  useEffect(() => {
+    if (hands.length && hands.some((h) => !byHand[h.id])) reviewAll(hands);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentMatch, hands.length]);
+  const [onlyMistakes, setOnlyMistakes] = useState(false);
+  const shownHands = onlyMistakes ? hands.filter((h) => byHand[h.id]?.decisions.some((d) => d.verdict === 'mistake' || d.verdict === 'blunder' || d.verdict === 'inaccuracy')) : hands;
 
   if (error) return <div className="panel">기록을 읽지 못했습니다: {error}</div>;
   if (!data) return <div className="panel muted">불러오는 중…</div>;
@@ -304,18 +320,40 @@ export function ReplayScreen({ active }: { active: boolean }) {
           </div>
         </section>
         <section className="panel">
-          <header className="panel-head"><h2>핸드</h2></header>
+          <header className="panel-head">
+            <h2>핸드</h2>
+            <label className="check small" title="부정확·실수·블런더가 있는 핸드만">
+              <input type="checkbox" checked={onlyMistakes} onChange={(e) => setOnlyMistakes(e.target.checked)} /> 실수만
+            </label>
+          </header>
           <div className="pick-list hands">
-            {hands.map((h) => (
-              <button key={h.id} className={h.id === rec?.id ? 'on' : ''} onClick={() => setHandId(h.id)}>
-                <span>#{h.handNo}</span>
-                <span>{h.startingHand}</span>
-                <span className={h.result.playerDelta >= 0 ? 'pos' : 'neg'}>
-                  {h.result.playerDelta >= 0 ? '+' : '−'}
-                  {won(Math.abs(h.result.playerDelta))}
-                </span>
-              </button>
-            ))}
+            {shownHands.map((h) => {
+              const rv = byHand[h.id];
+              return (
+                <button key={h.id} className={h.id === rec?.id ? 'on' : ''} onClick={() => setHandId(h.id)}>
+                  <span>#{h.handNo}</span>
+                  <span>{h.startingHand}</span>
+                  <span className={h.result.playerDelta >= 0 ? 'pos' : 'neg'}>
+                    {h.result.playerDelta >= 0 ? '+' : '−'}
+                    {won(Math.abs(h.result.playerDelta))}
+                  </span>
+                  <span className="hand-verdicts">
+                    {rv ? (
+                      <>
+                        {rv.score !== null && <b className="hand-score">{rv.score}점</b>}
+                        {rv.decisions.map((d) => (
+                          <VerdictChip key={d.actionIndex} verdict={d.verdict} iconOnly />
+                        ))}
+                        {rv.decisions.length === 0 && <span className="muted">결정 없음</span>}
+                      </>
+                    ) : (
+                      <span className="muted">평가 중…</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+            {onlyMistakes && shownHands.length === 0 && <div className="muted small">실수가 있는 핸드가 없습니다 👏</div>}
           </div>
         </section>
       </aside>

@@ -598,6 +598,26 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .reaction-bubble { font-size: 34px; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5)); }
 .pre-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 4px; }
 .pre-btn { display: inline-flex; gap: 6px; align-items: center; font-size: 14.5px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+/* 졌을 때 잠깐 뜨는 카드 공개 버튼 (D-043) */
+.show-btn { border-color: var(--gold); color: var(--gold); animation: turn-pulse 1.4s ease-in-out infinite; }
+/* 코치 전체 평가·다시 볼 결정 (D-043) */
+.d-jump { float: right; margin-left: 8px; }
+.hand-verdicts { grid-column: 1 / -1; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; font-size: 11.5px; }
+.hand-score { color: var(--gold); margin-right: 4px; }
+.worst-rows { display: flex; flex-direction: column; gap: 6px; }
+.worst-row {
+  display: grid; grid-template-columns: 44px 54px minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px 10px; width: 100%; text-align: left;
+  background: var(--panel-2); border: 1px solid var(--line); border-left-width: 3px; border-radius: 9px; padding: 8px 12px; cursor: pointer; font-size: 13.5px; color: var(--text);
+}
+.worst-row:hover { border-color: var(--gold); }
+.worst-row.verdict-bg-inaccuracy { border-left-color: var(--gold); } .worst-row.verdict-bg-mistake { border-left-color: var(--ai); } .worst-row.verdict-bg-blunder { border-left-color: #c43a3a; }
+.wr-hand { font-weight: 800; color: var(--text-2); }
+.wr-street { color: var(--text-2); font-size: 12.5px; }
+.wr-move b { color: var(--gold); }
+.wr-loss { font-variant-numeric: tabular-nums; font-weight: 700; }
+.wr-note { grid-column: 3 / -1; color: var(--text-2); font-size: 12.5px; line-height: 1.4; }
+.wr-go { color: var(--gold); font-size: 12.5px; white-space: nowrap; }
+@media (max-width: 700px) { .worst-row { grid-template-columns: 44px 1fr auto; } .wr-street { display: none; } .wr-move { grid-column: 2 / -1; } .wr-note { grid-column: 1 / -1; } }
 /* 방 설정 (D-042) */
 .room-settings-form { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
 .set-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

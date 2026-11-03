@@ -352,11 +352,18 @@ function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
   const myStack = v.stacks[0] ?? 0;
   const max = Math.max(0, myStack - v.bb);
   const liveInHand = (s: number) => v.handNo > 0 && !v.result && v.inHand[s] && !v.folded[s];
-  const targets = names.map((_, s) => s).filter((s) => s !== 0 && !v.out[s]);
+  const targets = names.map((_, s) => s).filter((s) => s !== 0);
   const chosen = to !== null && targets.includes(to) ? to : (targets[0] ?? null);
   const n = Number(amount.replace(/[^\d]/g, ''));
-  const blocked = liveInHand(0) ? '내가 핸드에 참가 중 — 폴드한 뒤에 보낼 수 있습니다' : chosen !== null && liveInHand(chosen) ? `${names[chosen]} 님이 핸드에 참가 중 — 핸드가 끝나면 보낼 수 있습니다` : null;
-  const ok = chosen !== null && !blocked && Number.isSafeInteger(n) && n > 0 && n <= max;
+  const reviving = chosen !== null && v.out[chosen];
+  const blocked = v.out[0]
+    ? '탈락한 상태에서는 줄 수 없습니다'
+    : liveInHand(0)
+      ? '내가 핸드에 참가 중 — 폴드한 뒤에 보낼 수 있습니다'
+      : chosen !== null && liveInHand(chosen)
+        ? `${names[chosen]} 님이 핸드에 참가 중 — 핸드가 끝나면 보낼 수 있습니다`
+        : null;
+  const ok = chosen !== null && !blocked && Number.isSafeInteger(n) && n > 0 && n <= max && (!reviving || n >= v.bb);
   if (!open) {
     return (
       <button className="chip-btn" onClick={() => setOpen(true)} disabled={targets.length === 0 || max <= 0} title="내 칩을 다른 사람에게 줍니다">
@@ -379,7 +386,7 @@ function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
       <select value={chosen ?? ''} onChange={(e) => setTo(Number(e.target.value))} aria-label="받는 사람">
         {targets.map((s) => (
           <option key={s} value={s}>
-            {names[s]} ({won(v.stacks[s] ?? 0)})
+            {names[s]} ({v.out[s] ? '탈락' : won(v.stacks[s] ?? 0)})
           </option>
         ))}
       </select>
@@ -399,6 +406,7 @@ function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
       <button className="btn small-btn primary" disabled={!ok}>보내기</button>
       <button type="button" className="chip-btn" onClick={() => setOpen(false)}>닫기</button>
       {blocked && <span className="small muted donate-hint">{blocked}</span>}
+      {!blocked && reviving && <span className="small notice donate-hint">🔄 탈락한 사람에게 {won(v.bb)} 이상 주면 다음 핸드부터 다시 참가합니다</span>}
     </form>
   );
 }
@@ -434,7 +442,6 @@ function RebuyBox({ v, settings }: { v: MVisualState; settings: RoomSettings }) 
 function Game({ active }: { active: boolean }) {
   const s = useOnline();
   const isHost = !!s.room && s.room.you === s.room.host;
-  const autoMuck = useSettings((x) => x.autoMuck);
   const v = s.visual;
   const settings = s.matchSettings ?? DEFAULT_ROOM_SETTINGS;
   const view = s.view;
@@ -490,11 +497,6 @@ function Game({ active }: { active: boolean }) {
               🏁 게임 끝내기
             </button>
           )}
-          {!s.spectator && (
-            <label className="check small" title="쇼다운에서 진 패를 다른 사람에게 보이지 않습니다">
-              <input type="checkbox" checked={autoMuck} onChange={(e) => s.setAutoMuck(e.target.checked)} /> 진 패 숨김
-            </label>
-          )}
           <button className="chip-btn" onClick={s.leave}>나가기</button>
         </div>
         <div className="table-wrap">
@@ -521,7 +523,7 @@ function Game({ active }: { active: boolean }) {
             {v.out[0] && v.handNo > 0 && s.phase !== 'matchOver' && <RebuyBox key={v.rebuys[0] ?? 0} v={v} settings={settings} />}
             <div className="pre-actions util-row">
               {canShow && (
-                <button className="btn small-btn" onClick={s.show}>
+                <button className="btn small-btn show-btn" onClick={s.show} title="진 패는 기본으로 숨겨집니다. 누르면 이번 핸드만 모두에게 공개 (다음 핸드가 시작되면 사라집니다)">
                   🃏 내 카드 보여주기
                 </button>
               )}

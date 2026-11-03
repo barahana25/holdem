@@ -3,7 +3,7 @@ import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer,
 import { buildCoachReport, type CoachReport, type Verdict } from '../../engine/coach';
 import { useCoach } from '../../store/coachStore';
 import { useNav } from '../../store/navStore';
-import { DecisionRow, ScoreRing, VERDICT_LABEL, VerdictChip } from '../components/CoachPanel';
+import { ScoreRing, VERDICT_LABEL, VerdictChip } from '../components/CoachPanel';
 import { pct, STREET_NAME } from '../format';
 import { useRecords } from '../hooks/useRecords';
 
@@ -191,20 +191,22 @@ export function CoachScreen() {
             <h2>다시 볼 결정</h2>
             <span className="muted small">심각도 순</span>
           </header>
-          <div className="worst-list">
+          <div className="worst-rows">
             {rep.worstDecisions.map((x) => (
-              <div key={`${x.handId}-${x.decision.actionIndex}`} className="worst">
-                <div className="worst-meta">
-                  <span>핸드 #{x.handNo}</span>
-                  <VerdictChip verdict={x.decision.verdict} />
-                  <button className="chip-btn" onClick={() => openReplay(x.handId)}>
-                    리플레이 ▸
-                  </button>
-                </div>
-                <DecisionRow d={x.decision} />
-              </div>
+              <button key={`${x.handId}-${x.decision.actionIndex}`} className={`worst-row verdict-bg-${x.decision.verdict}`} onClick={() => openReplay(x.handId)} title="리플레이에서 안내 복기로 보기">
+                <span className="wr-hand">#{x.handNo}</span>
+                <span className="wr-street">{STREET_NAME[x.decision.street]}</span>
+                <span className="wr-move">
+                  🙋 <b>{x.decision.takenLabel}</b> <span className="muted">→ 최선</span> ✅ <b>{x.decision.bestLabel}</b>
+                </span>
+                <VerdictChip verdict={x.decision.verdict} />
+                <span className="wr-loss neg">−{x.decision.lossBB.toFixed(1)}BB</span>
+                <span className="wr-note">{x.decision.note}</span>
+                <span className="wr-go">리플레이 ▸</span>
+              </button>
             ))}
           </div>
+          <p className="muted small">누르면 리플레이에서 그 핸드의 전체 평가와 안내 복기를 볼 수 있습니다.</p>
         </section>
       )}
     </div>

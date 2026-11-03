@@ -216,6 +216,28 @@ describe('다인원 엔진 — 칩 선물 (D-041)', () => {
     expect(next.state.hand!.stacksStart).toEqual(r.events[0]!.t === 'donate' ? r.events[0].stacks : []);
   });
 
+  it('탈락한 사람에게 BB 이상 주면 다음 핸드부터 다시 참가한다 (탈락자는 줄 수 없다)', () => {
+    let m = startMultiHand(createMultiMatch(FLAT, 'revive', 2, { firstButton: 0 })).state;
+    m = play(m, [{ type: 'allin' }, { type: 'call' }]).m;
+    const busted = m.stacks.indexOf(0);
+    const rich = 1 - busted;
+    expect(m.winner).toBe(rich); // 리바이가 없으니 매치는 끝난 상태 — 끝난 매치에는 못 준다
+    expect(() => donateMulti(m, rich, busted, 1_000)).toThrow();
+    // 리바이 1회 설정이면 매치가 안 끝나므로 선물로 살릴 수 있다
+    let m2 = startMultiHand(createMultiMatch({ ...FLAT, rebuys: 1 }, 'revive2', 3, { firstButton: 0 })).state;
+    for (let i = 0; i < 20 && !m2.hand!.result; i++) m2 = play(m2, [{ type: 'allin' }]).m;
+    const b2 = m2.stacks.indexOf(0);
+    expect(b2).toBeGreaterThanOrEqual(0);
+    const giver = m2.stacks.indexOf(Math.max(...m2.stacks));
+    expect(() => donateMulti(m2, b2, giver, 100)).toThrow(); // 탈락자는 못 준다
+    expect(() => donateMulti(m2, giver, b2, 50)).toThrow(); // BB(100) 미만은 못 살린다
+    const r = donateMulti(m2, giver, b2, 1_000);
+    expect(r.state.out[b2]).toBe(false);
+    expect(r.state.stacks[b2]).toBe(1_000);
+    const next = startMultiHand(r.state).state;
+    expect(next.hand!.inHand[b2]).toBe(true);
+  });
+
   it('거절: 자기 자신, 빅 블라인드보다 적게 남기기, 0 이하, 핸드에 살아 있는 사람', () => {
     const m0 = createMultiMatch(FLAT, 'gift2', 3, { firstButton: 0 });
     expect(() => donateMulti(m0, 0, 0, 100)).toThrow();

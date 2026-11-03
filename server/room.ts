@@ -667,6 +667,8 @@ export class Room {
       m.lastDonate = now;
       this.match = r.state;
       this.announce(r.events);
+      // 탈락자가 살아났으면 (다시 살 사람을 기다리던 중이었을 수 있다) 다음 핸드 예약을 다시 잡는다
+      if (match.out[to] && (!this.match.hand || this.match.hand.result)) this.scheduleNext();
     } catch (e) {
       client.send({ type: 'error', message: `선물할 수 없습니다: ${(e as Error).message ?? String(e)}` });
     }

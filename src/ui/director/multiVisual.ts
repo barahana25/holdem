@@ -347,6 +347,7 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
     case 'donate':
       // 칩 선물 (D-041): 준 사람 자리에서 받는 사람 자리로 칩이 날아간다
       v.stacks = e.stacks.slice();
+      if (v.out[e.to] && e.stacks[e.to]! > 0) v.out[e.to] = false; // 탈락자에게 주면 다음 핸드부터 복귀
       v.chips = [...v.chips, { id: id('gift'), amount: e.amount, from: seatLoc(e.from), loc: seatLoc(e.to) }];
       v.badges[e.to] = { text: `💸 +${won(e.amount)}`, kind: 'gift' };
       v.log = [...v.log, { kind: 'act', seat: e.from, text: `💸 ${won(e.amount)} 선물 →`, tone: 'gift', target: e.to }];

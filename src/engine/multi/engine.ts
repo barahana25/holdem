@@ -380,8 +380,9 @@ export function donateMulti(match: MMatchState, from: number, to: number, amount
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('금액이 잘못됐다');
   for (const s of [from, to]) {
     if (!Number.isInteger(s) || s < 0 || s >= match.n) throw new Error('없는 좌석이다');
-    if (match.out[s] || match.left[s]) throw new Error('탈락했거나 나간 사람이다');
+    if (match.left[s]) throw new Error('나간 사람이다');
   }
+  if (match.out[from]) throw new Error('탈락한 사람은 줄 수 없다');
   const h = match.hand;
   const inProgress = !!h && !h.result;
   if (inProgress) {
@@ -390,10 +391,15 @@ export function donateMulti(match: MMatchState, from: number, to: number, amount
   const stacks = (inProgress ? h.stacks : match.stacks).slice();
   const keep = donateMinKeep(match);
   if (stacks[from]! - amount < keep) throw new Error(`최소 ${keep}은 남겨야 한다`);
+  // 탈락한 사람에게 주면 다음 핸드부터 다시 참가한다 — 적어도 빅 블라인드 하나는 줘야 한다
+  const revive = !!match.out[to];
+  if (revive && amount < keep) throw new Error(`탈락한 사람에게는 적어도 ${keep}을 줘야 한다`);
   stacks[from]! -= amount;
   stacks[to]! += amount;
+  const out = revive ? match.out.map((o, s) => (s === to ? false : o)) : match.out;
+  const declined = revive ? match.declined.map((d, s) => (s === to ? false : d)) : match.declined;
   // 핸드 사이에는 match.stacks가 기준, 핸드 중에는 hand.stacks가 기준(끝나면 finish가 복사한다)
-  const state: MMatchState = inProgress ? { ...match, hand: { ...cloneHand(h), stacks } } : { ...match, stacks };
+  const state: MMatchState = inProgress ? { ...match, out, declined, hand: { ...cloneHand(h), stacks } } : { ...match, out, declined, stacks };
   return { state, events: [{ t: 'donate', from, to, amount, stacks: stacks.slice() }] };
 }
 

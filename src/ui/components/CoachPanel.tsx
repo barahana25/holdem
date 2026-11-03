@@ -94,7 +94,7 @@ function OptionTable({ d }: { d: DecisionReview }) {
   );
 }
 
-export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; defaultOpen?: boolean }) {
+export function DecisionRow({ d, defaultOpen = false, onJump }: { d: DecisionReview; defaultOpen?: boolean; onJump?: () => void }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className={`decision verdict-bg-${d.verdict}`}>
@@ -105,7 +105,14 @@ export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; def
         <span className="d-loss">{d.lossBB >= 0.05 ? `−${d.lossBB.toFixed(1)}BB` : ''}</span>
         <span className="d-caret">{open ? '▾' : '▸'}</span>
       </button>
-      <div className="d-note">{d.note}</div>
+      <div className="d-note">
+        {d.note}
+        {onJump && (
+          <button className="chip-btn d-jump" onClick={onJump} title="리플레이에서 이 결정 직전 장면으로">
+            장면 ▸
+          </button>
+        )}
+      </div>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div className="d-detail" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>
@@ -132,6 +139,36 @@ export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; def
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * 핸드 하나의 AI 코치 전체 평가 (D-043). 게임 중 옆 패널에 잠깐 보였던 것과 같은 내용을 리플레이에서 언제든 다시 본다.
+ * onJump(n): n번째 결정 직전 장면으로 이동
+ */
+export function HandCoachReport({ review, onJump }: { review: HandReview; onJump?: (n: number) => void }) {
+  if (review.decisions.length === 0) return null;
+  return (
+    <section className="panel coach hand-report">
+      <header className="panel-head">
+        <h2>AI 코치 전체 평가</h2>
+        <span className="muted small">핸드 #{review.handNo} · 결정 {review.decisions.length}개</span>
+      </header>
+      <div className="coach-summary">
+        <ScoreRing score={review.score} />
+        <div className="coach-head">
+          <div className="coach-headline">{review.headline}</div>
+          <div className="muted small">
+            🎯 정확도 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 손실 {review.lossBB.toFixed(1)}BB
+          </div>
+        </div>
+      </div>
+      <div className="decision-list">
+        {review.decisions.map((d, n) => (
+          <DecisionRow key={d.actionIndex} d={d} defaultOpen={review.worst === d && d.severity >= 0.25} onJump={onJump ? () => onJump(n) : undefined} />
+        ))}
+      </div>
+    </section>
   );
 }
 
