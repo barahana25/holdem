@@ -86,6 +86,8 @@ function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble
     isWinner ? 'winner' : '',
     v.out[seat] ? 'out' : '',
     v.folded[seat] || (v.handNo > 0 && !v.inHand[seat]) ? 'folded' : '',
+    // 무대 맨 위 자리(1대1의 상대 등)는 말풍선을 위로 띄우면 잘린다 → 옆으로 (왼쪽 절반이면 오른쪽에, 오른쪽 절반이면 왼쪽에)
+    seat !== hero && p.y < 120 ? (p.x <= 500 ? 'top-edge' : 'top-edge flip') : '',
   ].join(' ');
   return (
     <div className={cls} style={{ left: p.x, top: p.y }}>
