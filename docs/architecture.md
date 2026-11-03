@@ -22,7 +22,7 @@
 | R11 | 핸드별 평균 승률·발생 빈도 통계 | `engine/stats/heatmap` | 6 |
 | R12 | 일별/주별/월별 집계 | `engine/stats/period` | 6 |
 | R13 | 비교 예시 10개 정확 처리 | `tests/engine/evaluator.examples.test.ts` | 1 |
-| 확장 | 개별 정의 (추후 지시) | 엔진 헤드리스 재사용 구조만 확보 (`scripts/arena.ts`) | — |
+| 확장 | ② AI 코치 — 행동별 기대값 평가, 피드백·점수, 약점 리포트 | `engine/coach`, `workers/coach.worker.ts`, 코치 탭·테이블 패널·리플레이 연동 | 6.5 |
 
 ### 1.1 과제 문서의 비교 예시 검토 결과 (중요)
 
@@ -141,7 +141,8 @@ holdem/
 │  ├─ App.tsx  main.tsx
 ├─ tests/engine/               Vitest (Node 환경)
 ├─ bench/                      벤치마크 → results/*.csv
-├─ scripts/arena.ts            헤드리스 AI 대전 (확장 기능 대비)
+├─ scripts/arena.ts            헤드리스 AI 대전
+│  (src/engine/coach/          AI 코치: review.ts 결정 평가, report.ts 약점 리포트 — 4.7)
 └─ results/                    CSV 산출물
 ```
 
@@ -361,6 +362,23 @@ interface Decision {
 
 ---
 
+
+### 4.7 AI 코치 (확장 문제 ②, `engine/coach`, [D-028](design-decisions.md#d-028))
+
+```
+HandRecord ──deckFromRecord──▶ 엔진 재실행 ──(사람 차례마다)──▶ PlayerView
+   PlayerView ──▶ 레인지 승률(어려움 AI 모델) ──▶ 후보별 1단계 EV(ai/candidates.ts)
+   선택한 행동의 EV vs 최선 EV ──▶ lossBB · lossPot ──▶ severity ──▶ 판정·태그·한 줄 설명
+HandReview[] ──buildCoachReport──▶ 평균 점수 · 판정 분포 · 태그/스트리트별 손실 · 점수 추이 · 약점 Top 3(조언·사례) · 다시 볼 결정
+```
+
+- `reviewHand(rec)` → `HandReview { decisions[], lossBB, severity, score, worst, headline }`
+- `DecisionReview`에는 승률·팟 오즈·후보 EV 표·선택/최선·손실·판정·태그·주의 문구(`caveat`)·결과 참고(`oppAhead`)가 들어 있어 화면이 그대로 펼쳐 보인다.
+- 상대 카드는 판정에 쓰지 않는다. 깊은 스택 올인·문턱 밖 리레이즈는 모델이 과대평가하므로 주의 문구로만 다룬다.
+- Worker(`workers/coach.worker.ts`) + 캐시(`services/coachClient.ts`) + 스토어(`store/coachStore.ts`). 게임 중에는 핸드가 끝나 기록이 만들어지는 즉시 평가해 테이블 옆 패널에 보인다.
+
+---
+
 ## 5. 데이터 스키마 (IndexedDB, Dexie)
 
 > 6단계 구현 기준 최종 형식은 `src/engine/records.ts`의 `HandRecord`·`MatchRecord`다. 아래 초안에서 추가된 필드: `actions`(행동 목록), `preflopEquity`(169 핸드별 무작위 상대 승률), `result.showdown`·`humanFoldStreet`·`handNames`·`descriptions`. 확장 과제 AI 코치는 이 기록만으로 당시 상황을 복원해 평가한다 ([D-026](design-decisions.md#d-026)).
@@ -485,7 +503,8 @@ AI 차례에는 좌석에 "생각 중" 타이머 링을 보여주고, 결정이 
 - **테이블**: 초록 펠트 타원 테이블, 위쪽 컴퓨터 좌석 / 아래쪽 사람 좌석, 딜러 버튼, 보드 5칸, 팟, 현재 족보 배지(실시간), 승률 게이지(승/무/패 3분할 막대 + 오차 범위), 스트리트별 승률 꺾은선 그래프, 행동 버튼 + 레이즈 슬라이더(최소 레이즈~올인, ½팟·¾팟·팟 프리셋), 행동 로그, AI 디버그 패널(토글).
 - **쇼다운**: 양쪽 최종 5장 강조, 승자와 족보를 크게 표시, 찹 표시.
 - **통계**: 요약 카드, 169 히트맵, 기간별 승패 막대 + 칩 변동 선 그래프, 내보내기/가져오기.
-- **리플레이**: 매치 → 핸드 목록, 이전/다음 단계 버튼, 자동 재생, 상대 카드 공개 토글, 당시 승률 표시.
+- **리플레이**: 매치 → 핸드 목록, 이전/다음 단계 버튼, 자동 재생, 상대 카드 공개 토글, 당시 승률 표시, 현재 단계까지의 마지막 내 결정에 대한 코치 평가.
+- **코치**: 평균 점수 링, 실수 수·기대값 손실(bb/100) 타일, 판정 분포 막대, 점수 추이(핸드별 점 + 최근 10핸드 평균선), 스트리트별 표, 약점 Top 3(조언 + 사례 → 리플레이로 이동), 다시 볼 결정 5개. 테이블 옆에는 방금 끝난 핸드의 점수와 결정별 판정을 보이는 코치 패널(설정에서 끌 수 있음).
 - **설정**: 6.1의 항목.
 - 화면 전환은 상단 탭 상태로 처리한다(라우터 없음, [D-017](design-decisions.md#d-017)).
 
@@ -531,6 +550,7 @@ MC 오차 측정: 고정 시나리오 여러 개 × 반복 횟수 {100, 300, 1k,
 | 4 | 테이블 UI, SVG 카드, 애니메이션, 단축키 | 사람 vs 임시 AI(콜만 하는 봇)로 매치 완주, 헤드리스 Chrome 자동 진행에서 콘솔 오류 0 |
 | 5 | AI 3단계, 디버그 패널, arena 스크립트 | 어려움 > 보통 > 쉬움 대전 결과 CSV |
 | 6 | Dexie 저장, 통계, 히트맵, 기간 집계, 리플레이, JSON 입출력 | 저장 왕복 테스트, 리플레이 결정론 테스트 |
+| 6.5 | 확장 ② AI 코치: 평가 엔진·리포트·Worker·코치 탭·테이블 패널·리플레이 연동 | 시나리오 테스트(손해 콜·과한 폴드·소극적·올인 주의), 기록 25핸드 평가 일관성, 브라우저에서 핸드 종료 즉시 피드백 |
 | 7 | 연출 다듬기, 사운드(Web Audio 합성), 반응형 | 모바일 폭에서 레이아웃 정상 |
 
 각 단계 끝에 변경 파일 목록과 확인 방법을 정리한다.

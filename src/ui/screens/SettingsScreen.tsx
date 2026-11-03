@@ -82,6 +82,12 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
+        <Row label="AI 코치 피드백" hint="핸드가 끝나면 내 결정을 평가해 점수와 한 줄 조언을 보여줍니다">
+          <label className="switch">
+            <input type="checkbox" checked={s.showCoach} onChange={(e) => s.update({ showCoach: e.target.checked })} />
+            <span />
+          </label>
+        </Row>
         <Row label="다음 핸드 자동 시작" hint="핸드가 끝나고 2.5초 뒤">
           <label className="switch">
             <input type="checkbox" checked={s.autoNextHand} onChange={(e) => s.update({ autoNextHand: e.target.checked })} />

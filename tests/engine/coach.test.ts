@@ -105,10 +105,38 @@ describe('AI 코치 — 결정 평가', () => {
     const d = reviewHand(rec).decisions[0]!;
     expect(d.taken.allIn).toBe(true);
     expect(d.caveat).not.toBeNull();
-    expect(d.caveat).toContain('SPR');
+    expect(d.caveat).toMatch(/올인/); // 팟 대비 과대 올인 안내가 먼저 붙는다
     expect(d.tag).toBe('aggressive');
     expect(d.severity).toBeGreaterThanOrEqual(0.25);
     expect(d.note).toBe(d.caveat);
+  });
+
+  it('리버 넛의 작은 베팅: 팟의 2배가 넘는 올인은 최선 후보에서 빠진다', () => {
+    // 사람 A♠A♦, 보드 A♥A♣2♦5♠8♣ (포카드). 리버에 500 베팅 → AI 폴드
+    const rec = scripted('Qs Jh', 'As Ad', 'Ah Ac 2d 5s 8c', [
+      ...limp,
+      [A, { type: 'check' }], [H, { type: 'check' }],
+      [A, { type: 'check' }], [H, { type: 'check' }],
+      [A, { type: 'check' }], [H, { type: 'raise', to: 500 }], [A, { type: 'fold' }],
+    ]);
+    const bet = reviewHand(rec).decisions.at(-1)!;
+    expect(bet.street).toBe('river');
+    const allin = bet.options.find((o) => o.action.type === 'allin');
+    expect(allin?.gated).toBe(true);
+    expect(bet.bestLabel).not.toMatch(/올인/);
+    expect(bet.lossBB).toBeLessThan(3);
+  });
+
+  it('팟의 2배가 넘는 올인을 하면 주의 문구가 붙는다', () => {
+    const rec = scripted('Qs Jh', 'As Ad', 'Ah Ac 2d 5s 8c', [
+      ...limp,
+      [A, { type: 'check' }], [H, { type: 'check' }],
+      [A, { type: 'check' }], [H, { type: 'check' }],
+      [A, { type: 'check' }], [H, { type: 'allin' }], [A, { type: 'fold' }],
+    ]);
+    const d = reviewHand(rec).decisions.at(-1)!;
+    expect(d.caveat).toContain('올인');
+    expect(d.severity).toBeGreaterThanOrEqual(0.25);
   });
 
   it('후보에 없는 금액의 레이즈도 같은 공식으로 EV를 매긴다', () => {

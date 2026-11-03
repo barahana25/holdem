@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY } from '../../engine/ai';
 import { formatCards, parseCards } from '../../engine/cards';
 import { type HandRecord, replayHand, sameOutcome } from '../../engine/records';
+import { useCoach } from '../../store/coachStore';
+import { useNav } from '../../store/navStore';
 import { scaled, useSettings } from '../../store/settingsStore';
+import { CoachNote } from '../components/CoachPanel';
 import { ActionLog } from '../components/ActionLog';
 import { Table } from '../components/Table';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState } from '../director/visual';
@@ -72,6 +75,15 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
   const eq = rec.equity.find((e) => e.street === v.street);
   const r = rec.result;
 
+  // 지금 단계까지 적용된 사람 행동 중 마지막 것의 코치 평가
+  const review = useCoach((s) => s.byHand[rec.id]);
+  const reviewAll = useCoach((s) => s.reviewAll);
+  useEffect(() => {
+    if (!review) reviewAll([rec]);
+  }, [rec, review, reviewAll]);
+  const humanActs = steps.slice(0, index).filter((s) => s.kind === 'engine' && s.event.t === 'action' && s.event.seat === 0).length;
+  const decision = humanActs > 0 ? review?.decisions[humanActs - 1] ?? null : null;
+
   return (
     <div className="replay-main">
       <div className="replay-head">
@@ -109,6 +121,9 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
         </span>
         {r.descriptions && <span>나 {r.descriptions[0]} · AI {r.descriptions[1]}</span>}
       </div>
+      {review && review.decisions.length > 0 && (
+        <CoachNote review={review} decision={decision} />
+      )}
     </div>
   );
 }
@@ -117,6 +132,17 @@ export function ReplayScreen({ active }: { active: boolean }) {
   const { data, error } = useRecords();
   const [matchId, setMatchId] = useState<string | null>(null);
   const [handId, setHandId] = useState<string | null>(null);
+  // 코치 화면에서 "리플레이에서 보기"로 넘어온 핸드
+  const wanted = useNav((s) => s.replayHandId);
+  useEffect(() => {
+    if (!wanted || !data) return;
+    const h = data.hands.find((x) => x.id === wanted);
+    if (h) {
+      setMatchId(h.matchId);
+      setHandId(h.id);
+    }
+    useNav.setState({ replayHandId: null });
+  }, [wanted, data]);
 
   const matches = useMemo(() => [...(data?.matches ?? [])].reverse(), [data]);
   const currentMatch = matchId ?? matches[0]?.id ?? null;

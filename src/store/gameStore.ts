@@ -15,6 +15,7 @@ import { buildHandRecord, type MatchRecord, SCHEMA_VERSION } from '../engine/rec
 import { randomSeed } from '../engine/rng';
 import { abandonOpenMatches, newId, saveHand, saveMatch } from '../services/records';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState, type VisualStep } from '../ui/director/visual';
+import { useCoach } from './coachStore';
 import { useEquity, whenEquityIdle } from './equityStore';
 import { matchConfigFrom, scaled, useSettings } from './settingsStore';
 
@@ -133,6 +134,8 @@ export const useGame = create<GameStore>()((set, get) => {
       ? eq.byStreet.map((p) => ({ street: p.street, win: p.win, tie: p.tie, lose: p.lose, n: p.n, exact: p.exhaustive }))
       : [];
     const record = buildHandRecord({ id: newId(), matchId: mr.id, hand: h, events, startedAt, endedAt: Date.now(), equity, aiDecisions });
+    // 코치: 사람이 알 수 있던 정보만으로 결정을 평가한다 (Worker, D-028)
+    useCoach.getState().reviewOne(record);
     mr.handsPlayed = h.handNo;
     mr.finalStacks = [...m.stacks];
     if (m.winner !== null) {

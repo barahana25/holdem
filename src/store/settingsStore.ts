@@ -19,6 +19,8 @@ export interface Settings {
   animSpeed: number;
   autoNextHand: boolean;
   showAiDebug: boolean;
+  /** 핸드가 끝나면 코치 피드백 패널을 보인다 */
+  showCoach: boolean;
   sound: boolean;
 }
 
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   animSpeed: 1,
   autoNextHand: false,
   showAiDebug: false,
+  showCoach: true,
   sound: true,
 };
 

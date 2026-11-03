@@ -5,6 +5,7 @@ import { useGame } from '../../store/gameStore';
 import { ActionBar } from '../components/ActionBar';
 import { ActionLog } from '../components/ActionLog';
 import { AIDebugPanel } from '../components/AIDebugPanel';
+import { CoachPanel } from '../components/CoachPanel';
 import { EquityPanel } from '../components/EquityPanel';
 import { Table } from '../components/Table';
 import { won } from '../format';
@@ -87,6 +88,7 @@ export function TableScreen({ active }: { active: boolean }) {
       </div>
       <aside className="side-col">
         <EquityPanel />
+        <CoachPanel />
         <AIDebugPanel />
         <ActionLog log={visual.log} />
       </aside>

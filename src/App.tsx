@@ -1,20 +1,22 @@
-import { useState } from 'react';
+import { useNav, type Tab } from './store/navStore';
+import { CoachScreen } from './ui/screens/CoachScreen';
 import { ReplayScreen } from './ui/screens/ReplayScreen';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
 import { StatsScreen } from './ui/screens/StatsScreen';
 import { TableScreen } from './ui/screens/TableScreen';
 
 // 화면 전환은 탭 상태로 (D-017). 테이블은 숨겨도 언마운트하지 않아 게임이 그대로 이어진다.
-type Tab = 'table' | 'stats' | 'replay' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'table', label: '테이블' },
+  { id: 'coach', label: '코치' },
   { id: 'stats', label: '통계' },
   { id: 'replay', label: '리플레이' },
   { id: 'settings', label: '설정' },
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('table');
+  const tab = useNav((s) => s.tab);
+  const setTab = useNav((s) => s.setTab);
   return (
     <div className="app">
       <header className="topbar">
@@ -33,6 +35,7 @@ export default function App() {
         <div hidden={tab !== 'table'}>
           <TableScreen active={tab === 'table'} />
         </div>
+        {tab === 'coach' && <CoachScreen />}
         {tab === 'settings' && <SettingsScreen />}
         {tab === 'stats' && <StatsScreen />}
         {tab === 'replay' && <ReplayScreen active />}

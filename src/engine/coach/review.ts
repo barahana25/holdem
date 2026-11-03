@@ -20,6 +20,8 @@ export interface ReviewOptions {
 
 const P = DIFFICULTY.hard;
 const COACH_SAMPLES = 4000;
+/** 이 배수(팟 대비 추가 금액)를 넘는 올인은 권하지 않는다 */
+export const OVERBET_LIMIT = 2;
 /** 기본 상대 폴드 성향 (학습 전 AI 사전분포와 같다) */
 const K_FOLD_BASE = 1;
 
@@ -113,7 +115,17 @@ export function reviewDecision(
   const oppAggr = view.log.filter((a) => a.seat === 1 && a.street === view.street && isAggressive(a.kind)).length;
   const kFold = K_FOLD_BASE * 0.55 ** oppAggr;
 
-  const options: OptionReview[] = buildOptions(view, equity, kFold, P).map((o) => ({ label: o.label, action: o.action, ev: o.ev, gated: o.gated }));
+  const bet = Math.max(view.bets[0], view.bets[1]);
+  const potAfterCall = pot + (bet - view.bets[0]);
+  // 팟의 2배가 넘는 올인은 1단계 모델이 가격을 매기지 못한다(상대가 최소 15%는 콜한다고 가정해 넛의 거대 오버벳을 최선으로 뽑는다).
+  // AI는 리버 넛에서 이런 올인을 후보로 두지만, 코치는 "권하는 선택"에서 뺀다 (D-028)
+  const oversized = (to: number) => to - view.bets[0] > OVERBET_LIMIT * potAfterCall;
+  const options: OptionReview[] = buildOptions(view, equity, kFold, P).map((o) => ({
+    label: o.label,
+    action: o.action,
+    ev: o.ev,
+    gated: o.gated || (o.action.type === 'allin' && oversized(view.stacks[0] + view.bets[0])),
+  }));
 
   // 사람이 실제로 한 행동의 EV. 후보에 없는 금액이면 같은 공식으로 계산한다
   const takenAction = toAction(taken);
@@ -127,9 +139,9 @@ export function reviewDecision(
 
   // 모델이 과대평가하는 선택은 손실 대신 주의 문구를 남긴다 (D-025의 올인 문제)
   let caveat: string | null = null;
-  const bet = Math.max(view.bets[0], view.bets[1]);
-  const potAfterCall = pot + (bet - view.bets[0]);
-  if (isAggressive(taken.kind) && taken.allIn && !match && !allInReasonable(view, equity, potAfterCall)) {
+  if (isAggressive(taken.kind) && taken.allIn && oversized(taken.to)) {
+    caveat = `팟(${potAfterCall.toLocaleString()})의 ${(taken.to - view.bets[0]) / potAfterCall > 9 ? '10배가 넘는' : `${((taken.to - view.bets[0]) / potAfterCall).toFixed(1)}배인`} 올인은 코치의 1단계 모델이 평가하지 못합니다. 승률 ${(equity * 100).toFixed(0)}%면 팟 크기 안팎의 베팅이 상대의 콜을 더 많이 받습니다.`;
+  } else if (isAggressive(taken.kind) && taken.allIn && !match && !allInReasonable(view, equity, potAfterCall)) {
     const spr = Math.min(view.stacks[0], view.stacks[1]) / Math.max(potAfterCall, 1);
     caveat = `스택이 팟보다 훨씬 깊은(SPR ${spr.toFixed(1)}) 상황의 올인은 코치의 1단계 모델이 과대평가합니다. 승률 ${(equity * 100).toFixed(0)}%면 작은 베팅으로도 충분했을 가능성이 큽니다.`;
   } else if (isAggressive(taken.kind) && match?.gated) {

@@ -311,3 +311,67 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
   .replay { grid-template-columns: 1fr; }
   .replay-side { position: static; }
 }
+
+/* ── AI 코치 ── */
+.coach-summary { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.coach-headline { font-weight: 700; font-size: 13.5px; line-height: 1.35; }
+.coach-idle { padding: 6px 0; }
+.score-ring { position: relative; display: grid; place-items: center; flex: none; }
+.score-ring svg { position: absolute; inset: 0; }
+.score-ring circle:last-of-type { stroke: var(--muted); }
+.score-ring.good circle:last-of-type { stroke: var(--me); }
+.score-ring.mid circle:last-of-type { stroke: var(--gold); }
+.score-ring.bad circle:last-of-type { stroke: var(--ai); }
+.score-num { position: relative; font-weight: 900; font-size: 1.25em; font-variant-numeric: tabular-nums; }
+.verdict { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; border: 1px solid transparent; }
+.verdict-good { background: rgba(57,135,229,0.18); color: #9cc4f5; border-color: rgba(57,135,229,0.5); }
+.verdict-ok { color: var(--text-2); border-color: var(--line); }
+.verdict-minor { background: rgba(232,195,106,0.16); color: #f1d78e; border-color: rgba(232,195,106,0.45); }
+.verdict-mistake { background: rgba(217,89,38,0.2); color: #f4a580; border-color: rgba(217,89,38,0.55); }
+.verdict-blunder { background: #8e1f1f; color: #ffd9d9; border-color: #b33; }
+.decision-list { display: flex; flex-direction: column; gap: 6px; }
+.decision { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: var(--panel-2); border-left-width: 3px; }
+.decision.verdict-bg-good { border-left-color: var(--me); }
+.decision.verdict-bg-minor { border-left-color: var(--gold); }
+.decision.verdict-bg-mistake { border-left-color: var(--ai); }
+.decision.verdict-bg-blunder { border-left-color: #c43a3a; }
+.decision-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-size: 13px; }
+.d-street { color: var(--gold); font-size: 12px; min-width: 44px; }
+.d-action { font-weight: 700; }
+.d-loss { margin-left: auto; color: #e6a3a3; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.d-caret { color: var(--muted); font-size: 11px; }
+.d-note { font-size: 12.5px; color: var(--text-2); line-height: 1.45; margin-top: 4px; }
+.d-detail { overflow: hidden; }
+.d-detail .dbg-grid { margin: 8px 0 6px; }
+.coach-options tr.taken td { color: var(--text); font-weight: 700; }
+.coach-options tr.best td:first-child { color: var(--gold); }
+.coach-options tr.gated td { opacity: 0.55; }
+.mini-tag { font-size: 10px; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #26332c; color: var(--text-2); vertical-align: middle; }
+.mini-tag.gold { background: #3b3014; color: #f7dc94; }
+.coach-note .decision { margin-top: 2px; }
+
+.coach-screen { display: grid; gap: 16px; }
+.coach-overview { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; }
+.coach-overview .tiles { flex: 1; }
+.verdict-bar { display: flex; gap: 2px; height: 26px; border-radius: 6px; overflow: hidden; }
+.vseg { display: grid; place-items: center; font-size: 11.5px; font-weight: 700; min-width: 0; overflow: hidden; white-space: nowrap; padding: 0 6px; }
+.vseg.verdict-bg-good { background: var(--me); color: #0b1a2c; }
+.vseg.verdict-bg-ok { background: #3a3f3b; color: var(--text); }
+.vseg.verdict-bg-minor { background: var(--gold); color: #2b2308; }
+.vseg.verdict-bg-mistake { background: var(--ai); color: #1f0c05; }
+.vseg.verdict-bg-blunder { background: #8e1f1f; color: #ffe0e0; }
+.coach-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.weak-list { display: flex; flex-direction: column; gap: 12px; }
+.weak { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); }
+.weak-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.weak-rank { width: 20px; height: 20px; border-radius: 50%; background: var(--gold); color: #2b2308; font-size: 12px; font-weight: 900; display: grid; place-items: center; }
+.weak-share { height: 4px; background: rgba(255,255,255,0.07); border-radius: 2px; margin: 8px 0; overflow: hidden; }
+.weak-share i { display: block; height: 100%; background: var(--ai); border-radius: 2px; }
+.weak-advice { font-size: 12.5px; color: var(--text-2); line-height: 1.5; margin: 0 0 8px; }
+.weak-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.sub-h { font-size: 0.9rem; margin: 16px 0 6px; }
+.strengths { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+.worst-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.worst-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; }
+.worst-meta .chip-btn { margin-left: auto; }
+@media (max-width: 1100px) { .coach-row { grid-template-columns: 1fr; } }
