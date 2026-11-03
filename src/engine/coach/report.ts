@@ -6,28 +6,23 @@ import type { CoachReport, DecisionReview, HandReview, MistakeTag, StreetStat, T
 export const TAG_INFO: Record<MistakeTag, { title: string; advice: string }> = {
   'loose-call': {
     title: '손해 콜',
-    advice:
-      '콜하려면 승률이 팟 오즈(콜 금액 ÷ (팟 + 콜 금액)) 이상이어야 합니다. 승률 패널의 숫자를 팟 오즈와 비교하는 습관을 들이세요. 턴·리버처럼 남은 카드가 적을 때는 "다음에 좋아질 가능성"도 줄어듭니다.',
+    advice: '콜 전에 확인: 승률 ≥ 팟 오즈(콜 ÷ (팟+콜))',
   },
   'tight-fold': {
     title: '과한 폴드',
-    advice:
-      '상대 베팅이 팟에 비해 작으면 낮은 승률로도 콜이 이득입니다. 특히 ½팟 이하 베팅은 승률 25~33%만 있으면 콜할 수 있습니다. 블라인드를 이미 낸 뒤의 프리플랍 콜도 팟 오즈가 좋은 편입니다.',
+    advice: '작은 베팅(½팟 이하)은 승률 25~33%면 콜',
   },
   passive: {
     title: '소극적 플레이',
-    advice:
-      '승률 70%가 넘는 강한 패는 베팅으로 가치를 뽑아내야 합니다. 체크·콜만 하면 상대가 공짜 카드를 받고, 팟도 커지지 않습니다. 슬로우플레이는 상대가 공격적일 때 가끔만 쓰세요.',
+    advice: '승률 70%+ → 베팅으로 가치 뽑기',
   },
   aggressive: {
     title: '무리한 공격',
-    advice:
-      '약한 패로 베팅·레이즈하면 상대가 콜할 때 손실이 큽니다. 블러핑은 상대가 약함을 보였고(체크), 보드가 내 레인지에 유리할 때 가끔만. 리레이즈·올인은 상위 15% 핸드나 SPR이 낮을 때로 제한하세요.',
+    advice: '약한 패 공격 자제 · 블러핑은 상대 체크 뒤 가끔 · 리레이즈는 상위 15%',
   },
   sizing: {
     title: '베팅 크기',
-    advice:
-      '베팅 크기는 팟 대비 ½~¾을 기준으로 삼으세요. 너무 작으면 상대가 싸게 콜하고, 올인처럼 너무 크면 약한 패는 모두 접고 강한 패만 콜해 기대값이 줄어듭니다.',
+    advice: '기본 ½~¾팟 · 올인은 SPR ≤ 4일 때만',
   },
 };
 
@@ -89,15 +84,15 @@ export function buildCoachReport(reviews: readonly HandReview[]): CoachReport {
   const strengths: string[] = [];
   const facing = all.filter((x) => x.decision.callAmount > 0);
   const facingOk = facing.filter((x) => x.decision.severity < 0.25).length;
-  if (facing.length >= 5 && facingOk / facing.length >= 0.8) strengths.push(`상대 베팅을 받았을 때 ${Math.round((facingOk / facing.length) * 100)}%를 팟 오즈에 맞게 결정했습니다.`);
+  if (facing.length >= 5 && facingOk / facing.length >= 0.8) strengths.push(`📥 베팅 대응 ${Math.round((facingOk / facing.length) * 100)}% 정확`);
   const brilliant = all.filter((x) => x.decision.verdict === 'brilliant').length;
-  if (brilliant >= 1) strengths.push(`탁월한 결정이 ${brilliant}번 있습니다 (레인지를 읽은 폴드·히어로 콜·+EV 블러핑·얇은 밸류 베팅).`);
+  if (brilliant >= 1) strengths.push(`💎 탁월 ${brilliant}번`);
   const goodBets = all.filter((x) => x.decision.isBest && x.decision.equity >= 0.7 && (x.decision.taken.kind === 'bet' || x.decision.taken.kind === 'raise')).length;
-  if (goodBets >= 3) strengths.push(`강한 패로 가치를 뽑아낸 베팅이 ${goodBets}번 있습니다.`);
+  if (goodBets >= 3) strengths.push(`💪 강한 패 밸류 베팅 ${goodBets}번`);
   const goodFolds = all.filter((x) => x.decision.isBest && x.decision.equity < 0.3 && x.decision.taken.kind === 'fold').length;
-  if (goodFolds >= 3) strengths.push(`낮은 승률에서 깔끔하게 접은 폴드가 ${goodFolds}번 있습니다.`);
+  if (goodFolds >= 3) strengths.push(`🧹 깔끔한 폴드 ${goodFolds}번`);
   for (const t of Object.keys(TAG_INFO) as MistakeTag[]) {
-    if (all.length >= 20 && !tagMap.has(t)) strengths.push(`'${TAG_INFO[t].title}' 유형의 실수가 없습니다.`);
+    if (all.length >= 20 && !tagMap.has(t)) strengths.push(`✅ ${TAG_INFO[t].title} 없음`);
   }
 
   return {

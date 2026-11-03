@@ -82,7 +82,7 @@ export function CoachScreen() {
 
   if (error) return <div className="panel">기록을 읽지 못했습니다: {error}</div>;
   if (!data) return <div className="panel muted">불러오는 중…</div>;
-  if (hands.length === 0) return <div className="panel placeholder">아직 기록이 없습니다. 테이블에서 몇 핸드를 플레이하면 코치가 내 결정을 평가합니다.</div>;
+  if (hands.length === 0) return <div className="panel placeholder">기록 없음 · 테이블에서 플레이하면 평가합니다</div>;
 
   const mistakes = rep.verdictCounts.mistake + rep.verdictCounts.blunder;
   return (
@@ -95,17 +95,14 @@ export function CoachScreen() {
             {coachError && ` · 오류: ${coachError}`}
           </span>
         </header>
-        <p className="panel-note">
-          코치는 어려움 AI와 같은 모델(상대 레인지 기준 승률 + 1단계 기대값)로 <b>내가 그 시점에 알 수 있던 정보만</b> 보고 결정을 평가합니다. 결과(이겼는지)가 아니라 결정을 봅니다.
-          손실은 BB와 팟 크기 두 척도로 재고, 깊은 스택의 올인처럼 모델이 잘 다루지 못하는 선택은 점수에 작게만 반영하고 따로 표시합니다.
-        </p>
+        <p className="panel-note">🧠 내 시점 정보만 · 결과가 아닌 결정 평가 · 어려움 AI와 같은 모델 · 깊은 스택 올인은 ⚠️ 표시</p>
         <div className="coach-overview">
           <ScoreRing score={rep.avgScore === null ? null : Math.round(rep.avgScore)} size={96} />
           <div className="tiles">
-            <Tile label="정확도" value={rep.avgAccuracy === null ? '–' : `${rep.avgAccuracy.toFixed(1)}%`} sub={`결정 ${rep.decisions}번 평균 · 평균 점수 ${rep.avgScore === null ? '–' : rep.avgScore.toFixed(0)}`} />
-            <Tile label="실수 · 큰 실수" value={`${mistakes}번`} sub={`결정 ${rep.decisions}번 중 ${pct(rep.decisions ? mistakes / rep.decisions : 0, 0)}`} />
-            <Tile label="기대값 손실" value={`${rep.totalLossBB.toFixed(1)}BB`} sub={rep.lossPer100 === null ? '' : `100핸드당 ${rep.lossPer100.toFixed(0)}BB`} />
-            <Tile label="최선 · 탁월" value={`${rep.verdictCounts.best + rep.verdictCounts.brilliant}번`} sub={`탁월 ${rep.verdictCounts.brilliant}번`} />
+            <Tile label="🎯 정확도" value={rep.avgAccuracy === null ? '–' : `${rep.avgAccuracy.toFixed(1)}%`} sub={`${rep.decisions}결정`} />
+            <Tile label="? 실수 · ?? 블런더" value={`${mistakes}`} sub={pct(rep.decisions ? mistakes / rep.decisions : 0, 0)} />
+            <Tile label="📉 손실" value={`${rep.totalLossBB.toFixed(1)}BB`} sub={rep.lossPer100 === null ? '' : `${rep.lossPer100.toFixed(0)}BB / 100핸드`} />
+            <Tile label="★ 최선 · 💎 탁월" value={`${rep.verdictCounts.best} · ${rep.verdictCounts.brilliant}`} />
           </div>
         </div>
         <VerdictBar counts={rep.verdictCounts} total={rep.decisions} />
@@ -115,7 +112,7 @@ export function CoachScreen() {
         <section className="panel">
           <header className="panel-head">
             <h2>점수 추이</h2>
-            <span className="muted small">가로축 = 평가한 핸드 순서 · 점 = 핸드 점수 · 선 = 최근 10핸드 평균</span>
+            <span className="muted small">● 핸드 점수 · ─ 10핸드 평균</span>
           </header>
           <ScoreTrend rep={rep} />
           <table className="period-table">
@@ -148,7 +145,7 @@ export function CoachScreen() {
             <span className="muted small">손실이 큰 유형부터</span>
           </header>
           {rep.weaknesses.length === 0 ? (
-            <p className="muted">아직 두드러진 약점이 없습니다. 핸드가 더 쌓이면 유형별로 모아 보여줍니다.</p>
+            <p className="muted">아직 없음 ✅</p>
           ) : (
             <div className="weak-list">
               {rep.weaknesses.map((w, i) => (
@@ -192,7 +189,7 @@ export function CoachScreen() {
         <section className="panel">
           <header className="panel-head">
             <h2>다시 볼 결정</h2>
-            <span className="muted small">심각도 순 · 눌러서 근거 보기, ▸ 리플레이</span>
+            <span className="muted small">심각도 순</span>
           </header>
           <div className="worst-list">
             {rep.worstDecisions.map((x) => (

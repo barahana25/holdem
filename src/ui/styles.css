@@ -461,11 +461,11 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .guide-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .guide-actions .btn { padding: 7px 14px; }
 .guide-body { display: flex; flex-direction: column; gap: 8px; }
-.guide-row { display: grid; grid-template-columns: 44px 1fr; gap: 10px; font-size: 13.5px; line-height: 1.5; padding: 8px 12px; border-radius: 9px; background: var(--panel-2); border-left: 3px solid var(--line); }
+.guide-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; line-height: 1.5; padding: 8px 12px; border-radius: 9px; background: var(--panel-2); border-left: 3px solid var(--line); }
 .guide-k { color: var(--muted); font-size: 12px; font-weight: 700; padding-top: 2px; }
 .guide-row.judge b { color: var(--gold); }
 .guide-row.verdict-bg-brilliant { border-left-color: #2ec4b6; } .guide-row.verdict-bg-best { border-left-color: var(--me); } .guide-row.verdict-bg-excellent { border-left-color: #5aa469; }
 .guide-row.verdict-bg-inaccuracy { border-left-color: var(--gold); } .guide-row.verdict-bg-mistake { border-left-color: var(--ai); } .guide-row.verdict-bg-blunder { border-left-color: #c43a3a; }
-.guide-just { margin-top: 4px; color: var(--text-2); }
+.guide-just { color: var(--text-2); }
 .guide-summary { display: flex; gap: 14px; align-items: center; }
 .guide-counts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-size: 12.5px; }

@@ -54,13 +54,12 @@ describe('AI 코치 — 결정 평가', () => {
     expect(call.lossPot).toBeGreaterThan(0.2);
     expect(['mistake', 'blunder']).toContain(call.verdict);
     expect(call.bestLabel).toBe('폴드');
-    expect(call.note).toContain('팟 오즈');
+    expect(call.note).toContain('오즈');
     // 복기 서술: 상황 → 근거 → 정당성
-    expect(call.situation).toContain('리버');
-    expect(call.situation).toContain('콜하려면 1,000');
-    expect(call.reasoning).toContain('콜은 손해');
-    expect(call.justification).toContain('대신 폴드');
-    expect(call.justification).toContain('더 좋았습니다');
+    expect(call.situation).toContain('콜 1,000');
+    expect(call.reasoning).toContain('콜 손해');
+    expect(call.justification).toContain('→ 폴드');
+    expect(call.justification).toContain('BB');
     // 결과 참고: 실제로 상대가 앞서 있었다
     expect(call.oppAhead).toBe(true);
     expect(rv.score).toBeLessThan(90);
@@ -88,7 +87,7 @@ describe('AI 코치 — 결정 평가', () => {
     const fold = reviewHand(rec).decisions.at(-1)!;
     expect(['best', 'brilliant']).toContain(fold.verdict);
     expect(fold.isBest).toBe(true);
-    expect(fold.justification).toMatch(/정당한 선택|탁월/);
+    expect(fold.justification).toMatch(/정당한 선택|💎/);
     expect(fold.tag).toBeNull();
     expect(fold.lossBB).toBe(0);
     expect(fold.accuracy).toBe(100);
@@ -115,6 +114,7 @@ describe('AI 코치 — 결정 평가', () => {
     expect(d.taken.allIn).toBe(true);
     expect(d.caveat).not.toBeNull();
     expect(d.caveat).toMatch(/올인/); // 팟 대비 과대 올인 안내가 먼저 붙는다
+    expect(d.caveat!.length).toBeLessThan(40);
     expect(d.tag).toBe('aggressive');
     expect(d.severity).toBeGreaterThanOrEqual(0.25);
     expect(d.note).toBe(d.caveat);
