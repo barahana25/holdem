@@ -5,7 +5,7 @@ import { type HandRecord, replayHand, sameOutcome } from '../../engine/records';
 import { useCoach } from '../../store/coachStore';
 import { useNav } from '../../store/navStore';
 import { scaled, useSettings } from '../../store/settingsStore';
-import { CoachNote } from '../components/CoachPanel';
+import { CoachNote, ReviewGuide } from '../components/CoachPanel';
 import { ActionLog } from '../components/ActionLog';
 import { Table } from '../components/Table';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState } from '../director/visual';
@@ -20,10 +20,13 @@ import { useRecords } from '../hooks/useRecords';
 const RESULT_TEXT = { win: '승리', loss: '패배', abandoned: '중단', 'in-progress': '진행 중' } as const;
 const fmtDate = (ts: number) => new Date(ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
+function HandPlayer({ rec, active, autoGuide = false }: { rec: HandRecord; active: boolean; autoGuide?: boolean }) {
   const [reveal, setReveal] = useState(true);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  // 안내 복기 (D-032): 처음부터 재생하다 내 결정 직전에 멈추고 정당성을 설명한다
+  const [guided, setGuided] = useState(false);
+  const [stopAt, setStopAt] = useState<number | null>(null);
   const speed = useSettings((s) => s.animSpeed);
   const sound = useSettings((s) => s.sound);
 
@@ -44,7 +47,7 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
 
   useEffect(() => {
     if (!playing) return;
-    if (index >= states.length - 1) {
+    if (index >= states.length - 1 || (stopAt !== null && index >= stopAt)) {
       setPlaying(false);
       return;
     }
@@ -54,7 +57,7 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
       setIndex((i) => i + 1);
     }, Math.max(scaled(stepDuration(steps[index]!), speed || 1), 60));
     return () => clearTimeout(t);
-  }, [playing, index, states, steps, speed, sound]);
+  }, [playing, index, states, steps, speed, sound, stopAt]);
 
   const last = states.length - 1;
   const go = (i: number) => {
@@ -83,13 +86,38 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
   const prevDecision = () => jumpDecision(atDecision >= 0 ? atDecision - 1 : applied - 1);
   const nextDecision = () => jumpDecision(atDecision >= 0 ? atDecision + 1 : applied);
 
+  /** 안내 복기: 다음 내 결정(없으면 끝)까지 재생 */
+  const playUntil = (target: number) => {
+    setStopAt(target);
+    setPlaying(true);
+  };
+  const startGuide = () => {
+    setGuided(true);
+    setIndex(0);
+    playUntil(humanSteps[0] ?? last);
+  };
+  const guideNext = () => {
+    if (index >= last) return;
+    const n = atDecision >= 0 ? atDecision + 1 : applied;
+    playUntil(humanSteps[n] ?? last);
+  };
+  const exitGuide = () => {
+    setGuided(false);
+    setStopAt(null);
+    setPlaying(false);
+  };
+  useEffect(() => {
+    if (autoGuide && humanSteps.length) startGuide();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rec.id, autoGuide]);
+
   useHotkeys(
     {
       ArrowRight: () => go(index + 1),
       ArrowLeft: () => go(index - 1),
       ArrowUp: prevDecision,
       ArrowDown: nextDecision,
-      ' ': () => (index >= last ? (go(0), setPlaying(true)) : setPlaying((p) => !p)),
+      ' ': () => (guided ? guideNext() : index >= last ? (go(0), setPlaying(true)) : setPlaying((p) => !p)),
       Home: () => go(0),
       End: () => go(last),
     },
@@ -113,9 +141,12 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
       </div>
       <Table visual={v} turn={null} />
       <div className="replay-controls">
+        <button className={`btn${guided ? '' : ' primary'}`} onClick={guided ? exitGuide : startGuide} disabled={!humanSteps.length} title="처음부터 내 결정을 하나씩 따라가며 정당성을 설명">
+          {guided ? '복기 끝내기' : '복기 시작'}
+        </button>
         <button className="btn" onClick={() => go(0)} title="처음 (Home)">⏮</button>
         <button className="btn" onClick={() => go(index - 1)} title="이전 (←)">◀</button>
-        <button className="btn primary" onClick={() => (index >= last ? (go(0), setPlaying(true)) : setPlaying((p) => !p))} title="재생/정지 (Space)">
+        <button className="btn" onClick={() => (setStopAt(null), index >= last ? (go(0), setPlaying(true)) : setPlaying((p) => !p))} title="재생/정지 (Space)">
           {playing ? '정지' : '재생'}
         </button>
         <button className="btn" onClick={() => go(index + 1)} title="다음 (→)">▶</button>
@@ -140,7 +171,20 @@ function HandPlayer({ rec, active }: { rec: HandRecord; active: boolean }) {
         </span>
         {r.descriptions && <span>나 {r.descriptions[0]} · AI {r.descriptions[1]}</span>}
       </div>
-      {review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />}
+      {guided ? (
+        <ReviewGuide
+          review={review}
+          decision={mode === 'before' ? decision : null}
+          n={atDecision >= 0 ? atDecision : applied}
+          atEnd={index >= last}
+          playing={playing}
+          onNext={guideNext}
+          onRestart={startGuide}
+          onExit={exitGuide}
+        />
+      ) : (
+        review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />
+      )}
     </div>
   );
 }
@@ -149,7 +193,8 @@ export function ReplayScreen({ active }: { active: boolean }) {
   const { data, error } = useRecords();
   const [matchId, setMatchId] = useState<string | null>(null);
   const [handId, setHandId] = useState<string | null>(null);
-  // 코치 화면에서 "리플레이에서 보기"로 넘어온 핸드
+  // 코치 화면에서 "리플레이에서 보기"로 넘어온 핸드는 안내 복기를 바로 시작한다
+  const [autoGuideId, setAutoGuideId] = useState<string | null>(null);
   const wanted = useNav((s) => s.replayHandId);
   useEffect(() => {
     if (!wanted || !data) return;
@@ -157,6 +202,7 @@ export function ReplayScreen({ active }: { active: boolean }) {
     if (h) {
       setMatchId(h.matchId);
       setHandId(h.id);
+      setAutoGuideId(h.id);
     }
     useNav.setState({ replayHandId: null });
   }, [wanted, data]);
@@ -202,7 +248,7 @@ export function ReplayScreen({ active }: { active: boolean }) {
       </aside>
       {rec ? (
         <div className="replay-body">
-          <HandPlayer key={rec.id} rec={rec} active={active} />
+          <HandPlayer key={rec.id} rec={rec} active={active} autoGuide={rec.id === autoGuideId} />
           <ReplayLog rec={rec} />
         </div>
       ) : (

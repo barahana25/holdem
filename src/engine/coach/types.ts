@@ -60,6 +60,12 @@ export interface DecisionReview {
   caveat: string | null;
   /** 한 줄 설명 */
   note: string;
+  /** 복기용 서술 (D-032): 그 시점의 상황 */
+  situation: string;
+  /** 판단 근거: 승률 vs 팟 오즈, 왜 그 선택이 최선인가 */
+  reasoning: string;
+  /** 정당성 판정 문장: "정당한 선택" 또는 "X 대신 Y가 nBB 더 좋았다" */
+  justification: string;
   /** 결과 참고: 그 시점에 실제 상대 패가 내 패보다 강했는가 (판정에는 쓰지 않는다) */
   oppAhead: boolean;
 }

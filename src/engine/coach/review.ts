@@ -1,5 +1,5 @@
 import { allInReasonable, buildOptions, DIFFICULTY, equityVsRange, estimateRangeTop, potOdds, raiseEV } from '../ai';
-import { parseCards } from '../cards';
+import { formatCards, parseCards } from '../cards';
 import { monteCarloEquity } from '../equity';
 import { evaluate } from '../evaluator';
 import { type Action, applyAction, createMatch, type LoggedAction, type MatchState, type PlayerView, startHand, toPlayerView } from '../game';
@@ -110,7 +110,9 @@ export function classify(taken: LoggedAction, best: OptionReview, severity: numb
   return taken.kind === 'call' ? 'loose-call' : null;
 }
 
-function describe(d: Omit<DecisionReview, 'note'>): string {
+type Partial_ = Omit<DecisionReview, 'note' | 'situation' | 'reasoning' | 'justification'>;
+
+function describe(d: Partial_): string {
   const e = `${(d.equity * 100).toFixed(0)}%`;
   const odds = `${(d.potOdds * 100).toFixed(0)}%`;
   const loss = d.lossBB.toFixed(1);
@@ -210,7 +212,7 @@ export function reviewDecision(
 
   const oppAhead = view.board.length >= 3 ? evaluate([...oppHole, ...view.board]) > evaluate([...view.hole, ...view.board]) : false;
 
-  const partial: Omit<DecisionReview, 'note'> = {
+  const partial: Partial_ = {
     actionIndex,
     street: view.street,
     taken,
@@ -235,7 +237,33 @@ export function reviewDecision(
     caveat,
     oppAhead,
   };
-  return { ...partial, note: brilliant ?? describe(partial) };
+  // 복기 서술 (체스 리뷰처럼 "상황 → 근거 → 정당성" 순서로 읽힌다)
+  const e = `${(equity * 100).toFixed(0)}%`;
+  const o = `${(odds * 100).toFixed(0)}%`;
+  const bestAggr = best.action.type === 'raise' || best.action.type === 'allin';
+  const situation =
+    `${STREET_KO[view.street]}${view.board.length ? ` · 보드 ${formatCards(view.board)}` : ''} · 내 패 ${formatCards(view.hole)} · 팟 ${pot.toLocaleString()}` +
+    (call > 0 ? ` · 상대 베팅을 받아 콜하려면 ${call.toLocaleString()}` : ' · 상대 베팅 없음');
+  const rangeNote = rangeTop < 0.99 ? ` (상대가 지금까지 한 행동으로 보아 레인지 상위 ${(rangeTop * 100).toFixed(0)}% 기준)` : '';
+  let reasoning: string;
+  if (call > 0) {
+    reasoning = `승률 ${e}${rangeNote} vs 콜에 필요한 승률(팟 오즈 = 콜 ÷ (팟 + 콜)) ${o} → ${equity >= odds ? '콜은 이득' : '콜은 손해'}.`;
+    reasoning += bestAggr
+      ? ` 여기서는 ${best.label}이 최선 — 상대가 접는 경우의 이득까지 더하면 기대값이 가장 큽니다.`
+      : best.action.type === 'fold'
+        ? ' 접는 것이 최선입니다.'
+        : ' 콜이 최선입니다.';
+  } else {
+    reasoning = `승률 ${e}${rangeNote}. ` + (bestAggr ? `${best.label}이 최선 — 가치를 뽑거나 상대를 접게 만듭니다.` : '체크해서 공짜로 다음 카드를 보는 것이 최선입니다.');
+  }
+  const justification = brilliant
+    ? `탁월한 선택 — ${brilliant}`
+    : isBest
+      ? `정당한 선택입니다. ${taken.kind === 'fold' ? '접은 것' : labelOf(taken)}이 이 자리의 최선입니다.`
+      : caveat
+        ? `주의 — ${caveat}`
+        : `${labelOf(taken)} 대신 ${best.label} — ${lossBB.toFixed(1)}BB 더 좋았습니다 (${VERDICT_WORD[verdict]}).`;
+  return { ...partial, note: brilliant ?? describe(partial), situation, reasoning, justification };
 }
 
 /** 핸드 점수: 100에서 결정별 심각도 합 × 15를 뺀다. 실수(1.0) 하나 = 85점, 큰 실수(2.5) = 63점 */

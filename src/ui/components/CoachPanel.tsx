@@ -186,6 +186,93 @@ export function CoachNote({ review, decision, mode, onJump }: { review: HandRevi
   );
 }
 
+/**
+ * 안내 복기 패널 (D-032): 처음부터 내 결정을 하나씩 따라가며 "상황 → 판단 근거 → 정당성"을 읽어 준다.
+ * decision = 지금 멈춰 선 결정(행동 직전), atEnd = 핸드 끝(요약)
+ */
+export function ReviewGuide({
+  review,
+  decision,
+  n,
+  atEnd,
+  playing,
+  onNext,
+  onRestart,
+  onExit,
+}: {
+  review: HandReview | undefined;
+  decision: DecisionReview | null;
+  n: number;
+  atEnd: boolean;
+  playing: boolean;
+  onNext: () => void;
+  onRestart: () => void;
+  onExit: () => void;
+}) {
+  const total = review?.decisions.length ?? 0;
+  const counts = review ? (Object.keys(VERDICT_LABEL) as Verdict[]).map((v) => [v, review.decisions.filter((d) => d.verdict === v).length] as const).filter(([, c]) => c > 0) : [];
+  return (
+    <section className="panel coach-note guide">
+      <header className="panel-head">
+        <h2>복기 {atEnd ? '요약' : total ? `${Math.min(n + 1, total)} / ${total}` : ''}</h2>
+        <div className="guide-actions">
+          <button className="chip-btn" onClick={onRestart}>처음부터</button>
+          {!atEnd && (
+            <button className="btn primary" onClick={onNext} disabled={playing}>
+              {playing ? '재생 중…' : decision ? '다음 결정 ▶' : '계속 ▶'} <kbd>Space</kbd>
+            </button>
+          )}
+          <button className="chip-btn" onClick={onExit}>끝내기</button>
+        </div>
+      </header>
+      {!review ? (
+        <div className="muted small">평가를 준비하는 중…</div>
+      ) : atEnd ? (
+        <div className="guide-summary">
+          <ScoreRing score={review.score} size={72} />
+          <div>
+            <div className="coach-headline">{review.headline}</div>
+            <div className="muted small">정확도 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 결정 {total}번 · 기대값 손실 {review.lossBB.toFixed(1)}BB</div>
+            <div className="guide-counts">
+              {counts.map(([v, c]) => (
+                <span key={v}>
+                  <VerdictChip verdict={v} /> {c}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : decision ? (
+        <div className="guide-body">
+          <div className="guide-row">
+            <span className="guide-k">상황</span>
+            <span>{decision.situation}</span>
+          </div>
+          <div className="guide-row">
+            <span className="guide-k">근거</span>
+            <span>{decision.reasoning}</span>
+          </div>
+          <div className={`guide-row verdict-bg-${decision.verdict} judge`}>
+            <span className="guide-k">판정</span>
+            <span>
+              <VerdictChip verdict={decision.verdict} /> 당신의 선택 <b>{decision.takenLabel}</b>
+              {!decision.isBest && (
+                <>
+                  {' '}· 최선 <b>{decision.bestLabel}</b>
+                </>
+              )}
+              <div className="guide-just">{decision.justification}</div>
+            </span>
+          </div>
+          <DecisionRow key={decision.actionIndex} d={decision} />
+        </div>
+      ) : (
+        <div className="muted small">{playing ? '다음 결정까지 재생 중…' : '계속을 누르면 다음 결정까지 재생합니다.'}</div>
+      )}
+    </section>
+  );
+}
+
 /** 테이블 옆 패널: 가장 최근에 끝난 핸드의 평가 */
 export function CoachPanel() {
   const show = useSettings((s) => s.showCoach);

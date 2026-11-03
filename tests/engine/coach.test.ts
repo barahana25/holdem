@@ -55,6 +55,12 @@ describe('AI 코치 — 결정 평가', () => {
     expect(['mistake', 'blunder']).toContain(call.verdict);
     expect(call.bestLabel).toBe('폴드');
     expect(call.note).toContain('팟 오즈');
+    // 복기 서술: 상황 → 근거 → 정당성
+    expect(call.situation).toContain('리버');
+    expect(call.situation).toContain('콜하려면 1,000');
+    expect(call.reasoning).toContain('콜은 손해');
+    expect(call.justification).toContain('대신 폴드');
+    expect(call.justification).toContain('더 좋았습니다');
     // 결과 참고: 실제로 상대가 앞서 있었다
     expect(call.oppAhead).toBe(true);
     expect(rv.score).toBeLessThan(90);
@@ -82,6 +88,7 @@ describe('AI 코치 — 결정 평가', () => {
     const fold = reviewHand(rec).decisions.at(-1)!;
     expect(['best', 'brilliant']).toContain(fold.verdict);
     expect(fold.isBest).toBe(true);
+    expect(fold.justification).toMatch(/정당한 선택|탁월/);
     expect(fold.tag).toBeNull();
     expect(fold.lossBB).toBe(0);
     expect(fold.accuracy).toBe(100);
