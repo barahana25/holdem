@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, MView } from '../../src/engine/multi';
 import type { MEvent, MultiHandRecord } from '../../src/engine/multi';
-import { DEFAULT_ROOM_SETTINGS, HIDDEN_CARD, NEXT_HAND_MS, REBUY_WAIT_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../../src/online/protocol';
+import { DEFAULT_ROOM_SETTINGS, HIDDEN_CARD, NEXT_HAND_MS, REBUY_WAIT_MS, RECONNECT_GRACE_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../../src/online/protocol';
 import { rotateArr, rotateEvent, toDisplay } from '../../src/online/remap';
 import { type Client, type Clock, Room } from '../../server/room';
 
@@ -220,6 +220,107 @@ describe('온라인 방 (2~10명)', () => {
     expect(b.last('room')?.you).toBe(0);
     room.setSettings(b, { ...SETTINGS, showEquity: true, showCoach: false });
     expect(b.last('room')?.settings).toMatchObject({ showEquity: true, showCoach: false });
+  });
+});
+
+describe('방 상태 저장·복구 (D-044)', () => {
+  it('핸드 중에 저장한 상태로 방을 되살리면 토큰으로 돌아와 같은 카드·같은 차례로 이어진다', () => {
+    const { room, cs, clock } = setup(3);
+    // 한 번 행동해 두고 저장
+    const h0 = room.match!.hand!;
+    room.act(cs[h0.toAct!]!, { type: 'call' });
+    const snap = JSON.parse(JSON.stringify(room.snapshot())) as ReturnType<Room['snapshot']>;
+    const totalBefore = room.match!.stacks.reduce((a, b) => a + b, 0);
+    const actor = room.match!.hand!.toAct!;
+    const myHole = cs.map((c) => c.events().filter((e) => e.t === 'hole' && e.seat === 0).map((e) => (e.t === 'hole' ? e.card : -1)));
+
+    const room2 = Room.restore(snap, clock, () => 'room-seed');
+    let closed = 0;
+    room2.onEmpty = () => closed++;
+    expect(room2.status).toBe('playing');
+    expect(room2.summary()).toMatchObject({ id: 'ROOM1', players: 3 });
+    // 모두 끊긴 상태 → 토큰으로 돌아온다
+    const ds = cs.map((_, i) => fake(`q${i}`));
+    ds.forEach((d, i) => expect(room2.resume(cs[i]!.last('joined')!.token, d)).toBe(true));
+    expect(room2.resume('nope', fake('x'))).toBe(false);
+    ds.forEach((d, i) => {
+      expect(d.last('matchStart')).toMatchObject({ resumed: true, matchId: snap.matchId });
+      expect(d.events().filter((e) => e.t === 'hole' && e.seat === 0).map((e) => (e.t === 'hole' ? e.card : -1))).toEqual(myHole[i]);
+      expect(d.last('room')?.connected).toEqual([true, true, true]);
+    });
+    // 차례인 사람만 view를 받고, 이어서 행동할 수 있다
+    expect(ds[actor]!.view()?.legal).toBeTruthy();
+    expect(ds[(actor + 1) % 3]!.view()).toBeNull();
+    room2.act(ds[(actor + 1) % 3]!, { type: 'fold' });
+    expect(ds[(actor + 1) % 3]!.last('error')?.message).toContain('차례');
+    playOut(room2, ds);
+    expect(room2.match!.hand!.result).toBeTruthy();
+    expect(room2.match!.stacks.reduce((a, b) => a + b, 0)).toBe(totalBefore);
+    // 다음 핸드도 평소처럼
+    clock.advance(NEXT_HAND_MS);
+    expect(room2.match!.hand!.handNo).toBe(2);
+    expect(closed).toBe(0);
+  });
+
+  it('아무도 돌아오지 않으면 60초 뒤 방이 닫히고, 차례 타이머는 남은 시간으로 다시 돈다', () => {
+    const { room, clock } = setup(2);
+    clock.advance(10_000); // 20초 남음
+    const snap = room.snapshot();
+    const room2 = Room.restore(snap, clock, () => 'room-seed');
+    let closed = 0;
+    room2.onEmpty = () => closed++;
+    const before = room2.match!.hand!.log.length;
+    clock.advance(19_000);
+    expect(room2.match!.hand!.log.length).toBe(before);
+    clock.advance(1_500);
+    expect(room2.match!.hand!.log.length).toBe(before + 1); // 시간 초과 처리
+    clock.advance(RECONNECT_GRACE_MS);
+    expect(closed).toBe(1);
+  });
+
+  it('봇이 있는 방: 복구 뒤 봇 차례면 봇이 알아서 진행하고, 핸드 사이였으면 다음 핸드가 시작된다', () => {
+    const clock = fakeClock();
+    const room = new Room('BOT01', SETTINGS, clock, () => 'bot-seed');
+    const a = fake('a');
+    room.join(a);
+    room.addBot(a, 'easy');
+    room.addBot(a, 'easy');
+    room.start(a);
+    // 사람 차례가 아니게 될 때까지 진행
+    for (let i = 0; i < 10; i++) {
+      const h = room.match!.hand!;
+      if (h.result) break;
+      if (h.toAct === 0) room.act(a, room.match!.hand!.toAct === 0 ? (a.view()!.legal!.canCheck ? { type: 'check' } : { type: 'call' }) : { type: 'fold' });
+      else clock.advance(2_000);
+    }
+    const snap = JSON.parse(JSON.stringify(room.snapshot())) as ReturnType<Room['snapshot']>;
+    const room2 = Room.restore(snap, clock, () => 'bot-seed');
+    const a2 = fake('a2');
+    expect(room2.resume(a.last('joined')!.token, a2)).toBe(true);
+    expect(room2.summary().players).toBe(3);
+    // 사람이 체크·콜만 해도 봇 덕분에 핸드가 끝나고 다음 핸드까지 간다
+    const startNo = room2.match!.hand!.handNo;
+    for (let i = 0; i < 200 && room2.match!.handNo <= startNo; i++) {
+      const h = room2.match!.hand!;
+      if (!h.result && h.toAct === 0) room2.act(a2, a2.view()!.legal!.canCheck ? { type: 'check' } : { type: 'call' });
+      else clock.advance(2_000);
+    }
+    expect(room2.match!.handNo).toBe(startNo + 1);
+  });
+
+  it('대기방 상태도 되살아나고, 옛 저장본(설정 필드 없음)도 기본값으로 채운다', () => {
+    const clock = fakeClock();
+    const room = new Room('WAIT1', SETTINGS, clock, () => 's', '금요 홀덤', '1234');
+    const a = fake('a');
+    room.join(a, '1234');
+    const snap = room.snapshot();
+    (snap as { settings: unknown }).settings = { showEquity: false, showCoach: true };
+    const room2 = Room.restore(JSON.parse(JSON.stringify(snap)), clock, () => 's');
+    expect(room2.summary()).toMatchObject({ title: '금요 홀덤', locked: true, status: 'waiting', players: 1 });
+    expect(room2.settings).toEqual({ ...DEFAULT_ROOM_SETTINGS, showEquity: false, showCoach: true });
+    const a2 = fake('a2');
+    expect(room2.resume(a.last('joined')!.token, a2)).toBe(true);
+    expect(a2.last('room')).toMatchObject({ you: 0, host: 0, players: ['a'] });
   });
 });
 

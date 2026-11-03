@@ -1,10 +1,11 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { handAchievements, matchAchievements } from '../src/online/achievements';
 import { ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
 import { handleApi } from './api';
+import { RoomPersistence } from './persist';
 import { type Client, Room, type RoomHooks } from './room';
 import { type PublicUser, Store } from './store';
 import { parseClientMessage } from './validate';
@@ -33,7 +34,10 @@ const MIME: Record<string, string> = {
 
 const rooms = new Map<string, Room>();
 /** 계정·전적·공유 저장소 (D-040). 파일 위치는 DATA_FILE로 바꿀 수 있다 */
-const store = new Store(process.env.DATA_FILE ?? join(process.cwd(), 'data', 'holdem.db'));
+const DATA_FILE = process.env.DATA_FILE ?? join(process.cwd(), 'data', 'holdem.db');
+const store = new Store(DATA_FILE);
+/** 방 상태 파일 (D-044): 재시작해도 진행 중인 게임이 이어진다. 기본은 DB 옆의 rooms.json */
+const persistence = new RoomPersistence(process.env.ROOMS_FILE ?? join(dirname(DATA_FILE), 'rooms.json'), () => [...rooms.values()].filter((r) => !r.empty).map((r) => r.snapshot()));
 
 /** 방의 핸드·매치 결과를 저장소에 반영하고 새 업적을 알린다 */
 const hooks: RoomHooks = {
@@ -55,6 +59,19 @@ const hooks: RoomHooks = {
   },
 };
 const newRoomId = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+
+/** 방을 서버에 연결한다: 목록 갱신·닫힘·저장소 훅·상태 저장 */
+function openRoom(r: Room): void {
+  r.onChange = broadcastList;
+  r.onEmpty = () => {
+    rooms.delete(r.id);
+    broadcastList();
+    persistence.schedule();
+  };
+  r.hooks = hooks;
+  r.onDirty = () => persistence.schedule();
+  rooms.set(r.id, r);
+}
 
 const http = createServer((req, res) => {
   if ((req.url ?? '').startsWith('/api/')) {
@@ -131,14 +148,6 @@ wss.on('connection', (ws: WebSocket) => {
     send,
     userId: user?.id ?? null,
   });
-  const openRoom = (r: Room) => {
-    r.onChange = broadcastList;
-    r.onEmpty = () => {
-      rooms.delete(r.id);
-      broadcastList();
-    };
-    r.hooks = hooks;
-  };
   const leave = () => {
     if (room && client) room.leave(client);
     room = null;
@@ -206,7 +215,6 @@ wss.on('connection', (ws: WebSocket) => {
         while (rooms.has(id)) id = newRoomId();
         const r = new Room(id, msg.settings, undefined, undefined, msg.title, msg.password);
         openRoom(r);
-        rooms.set(id, r);
         const c = newClient(msg.name);
         enter(r, c);
         r.join(c);
@@ -275,7 +283,22 @@ const heartbeat = setInterval(() => {
 }, HEARTBEAT_MS);
 wss.on('close', () => clearInterval(heartbeat));
 
+// 지난 서버가 남긴 방을 되살린다 (D-044). 사람은 60초 안에 돌아오면 같은 자리로 이어진다
+for (const snap of persistence.load()) {
+  try {
+    openRoom(Room.restore(snap));
+  } catch (e) {
+    console.error(`방 ${snap.id} 복구 실패 (건너뜀):`, e);
+  }
+}
+if (rooms.size) console.log(`방 ${rooms.size}개 복구 (${persistence.file})`);
+
 http.listen(PORT, () => console.log(`Hold'em Lab 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
 
 // 배포 플랫폼의 종료 신호에 깔끔하게 내려간다
-for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => http.close(() => process.exit(0)));
+for (const sig of ['SIGTERM', 'SIGINT'] as const)
+  process.on(sig, () => {
+    persistence.flush();
+    http.close(() => process.exit(0));
+  });
+process.on('exit', () => persistence.flush());
