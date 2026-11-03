@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX, REACTIONS } from '../../online/protocol';
+import { CHAT_MAX, QUICK_CHATS, REACTIONS } from '../../online/protocol';
 import { useOnline } from '../../store/onlineStore';
 
 // 방 채팅과 반응 이모지 (D-040). 반응은 게임 중이면 내 자리 위에 말풍선으로 뜬다.
@@ -25,6 +25,13 @@ export function ChatPanel() {
           <motion.div key={c.id} className={`chat-line${c.from === '💸' ? ' sys' : ''}`} initial={{ opacity: 0, x: -14, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ type: 'spring', duration: 0.4, bounce: 0.3 }}>
             <b>{c.from}</b> {c.text}
           </motion.div>
+        ))}
+      </div>
+      <div className="quick-chats">
+        {QUICK_CHATS.map((q) => (
+          <button key={q} className="chip-btn" onClick={() => send(q)} title="바로 보내기">
+            {q}
+          </button>
         ))}
       </div>
       <div className="reactions">

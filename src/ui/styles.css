@@ -598,6 +598,19 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .reaction-bubble { font-size: 34px; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5)); }
 .pre-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 4px; }
 .pre-btn { display: inline-flex; gap: 6px; align-items: center; font-size: 14.5px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+/* 방 설정 (D-042) */
+.room-settings-form { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
+.set-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.set-key { min-width: 86px; font-size: 13.5px; color: var(--text-2); }
+.set-line .segmented button { padding: 5px 10px; }
+.set-line .segmented button:disabled { opacity: 0.4; cursor: default; }
+.set-hint-line { margin: 2px 0 0; line-height: 1.4; }
+.room-settings-form .room-settings { margin: 4px 0 0; }
+.quick-chats { display: flex; gap: 4px; flex-wrap: wrap; }
+.quick-chats .chip-btn { font-size: 13px; }
+.rebuy-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid #a33; border-radius: 10px; padding: 10px 12px; font-weight: 700; }
+.mbadge.badge-rebuy, .tone-rebuy { color: #cfe1fa; }
+.mbadge.badge-rebuy { background: #1d3f6b; border-color: #3987e5; }
 /* 족보표 (D-041) */
 .rank-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .rank-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; font-size: 13.5px; }

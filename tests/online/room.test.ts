@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, MView } from '../../src/engine/multi';
 import type { MEvent, MultiHandRecord } from '../../src/engine/multi';
-import { HIDDEN_CARD, NEXT_HAND_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../../src/online/protocol';
+import { DEFAULT_ROOM_SETTINGS, HIDDEN_CARD, NEXT_HAND_MS, REBUY_WAIT_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../../src/online/protocol';
 import { rotateArr, rotateEvent, toDisplay } from '../../src/online/remap';
 import { type Client, type Clock, Room } from '../../server/room';
 
@@ -48,11 +48,11 @@ function fake(name: string): Fake {
   };
 }
 
-const SETTINGS: RoomSettings = { showEquity: false, showCoach: true };
+const SETTINGS: RoomSettings = { ...DEFAULT_ROOM_SETTINGS, showEquity: false, showCoach: true };
 
-function setup(n: number) {
+function setup(n: number, settings: RoomSettings = SETTINGS) {
   const clock = fakeClock();
-  const room = new Room('ROOM1', SETTINGS, clock, () => 'room-seed');
+  const room = new Room('ROOM1', settings, clock, () => 'room-seed');
   const cs = Array.from({ length: n }, (_, i) => fake(`p${i}`));
   for (const c of cs) expect(room.join(c)).toBeTypeOf('number');
   room.start(cs[0]!);
@@ -218,8 +218,125 @@ describe('온라인 방 (2~10명)', () => {
     room.leave(a);
     expect(b.last('room')?.host).toBe(0);
     expect(b.last('room')?.you).toBe(0);
-    room.setSettings(b, { showEquity: true, showCoach: false });
-    expect(b.last('room')?.settings).toEqual({ showEquity: true, showCoach: false });
+    room.setSettings(b, { ...SETTINGS, showEquity: true, showCoach: false });
+    expect(b.last('room')?.settings).toMatchObject({ showEquity: true, showCoach: false });
+  });
+});
+
+describe('방 설정 (D-042)', () => {
+  it('시작 칩·블라인드·상승 주기·제한 시간이 엔진 설정과 차례 타이머에 반영된다', () => {
+    const { room, cs, clock } = setup(3, { ...SETTINGS, startingStack: 20_000, startingBB: 200, blindHands: null, turnSeconds: 15 });
+    const ms = cs[0]!.last('matchStart')!;
+    expect(ms.stacks).toEqual([20_000, 20_000, 20_000]);
+    expect(ms.config).toMatchObject({ startingStack: 20_000, handsPerLevel: null, blindLevels: expect.arrayContaining([[100, 200]]) });
+    expect(room.match!.hand!.bb).toBe(200);
+    const turn = cs[0]!.last('turn')!;
+    expect(turn.ms).toBe(15_000);
+    expect(turn.deadline).toBe(clock.now() + 15_000);
+    // 15초 뒤 시간 초과로 처리된다
+    const before = room.match!.hand!.log.length;
+    clock.advance(15_000);
+    expect(room.match!.hand!.log.length).toBe(before + 1);
+  });
+
+  it('무제한 시간: 타이머가 없고, 연결이 끊긴 사람의 차례만 30초 뒤 처리된다', () => {
+    const { room, cs, clock } = setup(3, { ...SETTINGS, turnSeconds: null });
+    expect(cs[0]!.last('turn')?.deadline).toBeNull();
+    const before = room.match!.hand!.log.length;
+    clock.advance(120_000);
+    expect(room.match!.hand!.log.length).toBe(before);
+    const actor = room.match!.hand!.toAct!;
+    room.disconnect(cs[actor]!);
+    clock.advance(TURN_MS);
+    expect(room.match!.hand!.log.length).toBe(before + 1);
+  });
+
+  it('최대 인원과 관전 금지', () => {
+    const clock = fakeClock();
+    const room = new Room('R2', { ...SETTINGS, maxPlayers: 2, allowSpectators: false }, clock, () => 's');
+    const a = fake('a');
+    const b = fake('b');
+    const c = fake('c');
+    room.join(a);
+    room.join(b);
+    expect(room.join(c)).toContain('꽉 찼습니다');
+    expect(room.summary().max).toBe(2);
+    // 인원보다 작게 줄이기는 거절
+    room.setSettings(a, { ...SETTINGS, maxPlayers: 2 });
+    room.start(a);
+    const d = fake('d');
+    const room2 = new Room('R3', { ...SETTINGS, maxPlayers: 5, allowSpectators: false }, clock, () => 's');
+    room2.join(a);
+    room2.join(b);
+    room2.start(a);
+    expect(room2.join(d)).toContain('관전');
+  });
+
+  it('토너먼트 리바이: 탈락하면 20초 안에 다시 살 수 있고, 거절하거나 시간이 지나면 탈락 확정', () => {
+    const { room, cs, clock } = setup(2, { ...SETTINGS, startingStack: 10_000, startingBB: 500, rebuys: 1 });
+    // 둘 다 올인할 때까지 진행 → 한 명이 0
+    for (let i = 0; i < 50 && !room.match!.hand!.result; i++) {
+      const h = room.match!.hand!;
+      room.act(cs[h.toAct!]!, { type: 'allin' });
+    }
+    expect(room.match!.hand!.result).toBeTruthy();
+    const busted = room.match!.stacks.indexOf(0);
+    expect(busted).toBeGreaterThanOrEqual(0);
+    expect(room.match!.winner).toBeNull(); // 다시 살 수 있으니 아직 안 끝남
+    expect(room.status).toBe('playing');
+    // 다시 사기 → 다음 핸드가 10,000으로 시작
+    room.rebuy(cs[busted]!);
+    expect(room.match!.stacks[busted]).toBe(10_000);
+    expect(cs[busted]!.events().at(-1)).toMatchObject({ t: 'rebuy', seat: 0, amount: 10_000 });
+    clock.advance(NEXT_HAND_MS);
+    expect(room.match!.hand!.handNo).toBe(2);
+    expect(room.match!.hand!.stacksStart[busted]).toBe(10_000);
+    // 누군가 탈락할 때까지 올인 핸드를 계속한다
+    let busted2 = -1;
+    for (let hand = 0; hand < 20 && busted2 < 0; hand++) {
+      for (let i = 0; i < 50 && !room.match!.hand!.result; i++) {
+        const h = room.match!.hand!;
+        room.act(cs[h.toAct!]!, { type: 'allin' });
+      }
+      busted2 = room.match!.stacks.indexOf(0);
+      if (busted2 < 0) clock.advance(NEXT_HAND_MS);
+    }
+    expect(busted2).toBeGreaterThanOrEqual(0);
+    if (busted2 === busted) expect(room.status).toBe('ended'); // 횟수를 다 써서 곧바로 끝
+    else {
+      expect(room.status).toBe('playing'); // 상대는 아직 다시 살 수 있다
+      clock.advance(REBUY_WAIT_MS);
+      expect(room.status).toBe('ended');
+    }
+  });
+
+  it('캐시 게임: 블라인드 고정, 리바이 무제한, 방장이 끝내면 칩 1위가 우승, 전적 훅은 호출되지 않는다', () => {
+    const { room, cs, clock } = setup(2, { ...SETTINGS, mode: 'cash', startingStack: 10_000, startingBB: 500, blindHands: 10 });
+    let ended = 0;
+    room.hooks = { matchEnded: () => ended++ };
+    expect(room.match!.config.handsPerLevel).toBeNull();
+    expect(cs[1]!.last('error')).toBeUndefined();
+    room.endGame(cs[1]!);
+    expect(cs[1]!.last('error')?.message).toContain('방장');
+    for (let i = 0; i < 50 && !room.match!.hand!.result; i++) {
+      const h = room.match!.hand!;
+      room.act(cs[h.toAct!]!, { type: 'allin' });
+    }
+    const busted = room.match!.stacks.indexOf(0);
+    expect(room.match!.winner).toBeNull();
+    room.rebuy(cs[busted]!);
+    room.rebuy(cs[busted]!); // 이미 살아 있음 → 거절
+    expect(cs[busted]!.last('error')?.message).toContain('다시 살 수 없습니다');
+    clock.advance(NEXT_HAND_MS);
+    expect(room.match!.hand!.handNo).toBe(2);
+    // 핸드 중에 끝내기 → 이번 핸드 뒤에
+    room.endGame(cs[0]!);
+    expect(room.status).toBe('playing');
+    playOut(room, cs);
+    expect(room.status).toBe('ended');
+    const rich = room.match!.stacks.indexOf(Math.max(...room.match!.stacks));
+    expect(room.match!.winner).toBe(rich);
+    expect(ended).toBe(0);
   });
 });
 

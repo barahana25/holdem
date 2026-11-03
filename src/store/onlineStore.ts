@@ -73,7 +73,7 @@ interface OnlineStore {
   visual: MVisualState;
   phase: OnlinePhase;
   view: MView | null;
-  turn: { seat: number; deadline: number } | null;
+  turn: { seat: number; deadline: number; ms: number } | null;
   preAction: PreAction | null;
   chat: ChatLine[];
   /** 좌석별 최근 반응 (말풍선) */
@@ -97,6 +97,10 @@ interface OnlineStore {
   react(emoji: Reaction): void;
   /** 칩 선물 (D-041): seat = 내 시점 좌석 */
   donate(seat: number, amount: number): void;
+  /** 다시 사기·거절·캐시 게임 끝내기 (D-042) */
+  rebuy(): void;
+  declineRebuy(): void;
+  endGame(): void;
   show(): void;
   setAutoMuck(on: boolean): void;
   addBot(difficulty: BotDifficulty): void;
@@ -292,7 +296,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
         return;
       }
       case 'turn':
-        set({ turn: msg.seat === null || msg.deadline === null ? null : { seat: msg.seat, deadline: msg.deadline } });
+        set({ turn: msg.seat === null ? null : { seat: msg.seat, deadline: msg.deadline ?? 0, ms: msg.ms ?? 30_000 } });
         return;
       case 'handRecord':
         void saveRecord(msg.record);
@@ -426,6 +430,9 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     sendChat: (text) => client?.send({ type: 'chat', text }),
     react: (emoji) => client?.send({ type: 'react', emoji }),
     donate: (seat, amount) => client?.send({ type: 'donate', seat, amount }),
+    rebuy: () => client?.send({ type: 'rebuy' }),
+    declineRebuy: () => client?.send({ type: 'declineRebuy' }),
+    endGame: () => client?.send({ type: 'endGame' }),
     show() {
       if (get().shownSelf) return;
       client?.send({ type: 'show' });

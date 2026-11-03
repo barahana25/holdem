@@ -14,8 +14,8 @@ import { Deck, Felt, Stage } from './Table';
 
 // 다인원 테이블 (D-037). 상태(MVisualState)만 받아 그린다 — 온라인 게임과 리플레이가 같이 쓴다.
 
-function MCard({ c, n, speed, hero }: { c: MVCard; n: number; speed: number; hero: number | null }) {
-  const pose = multiCardPose(c.loc, n, hero);
+function MCard({ c, n, speed, hero, twice }: { c: MVCard; n: number; speed: number; hero: number | null; twice: boolean }) {
+  const pose = multiCardPose(c.loc, n, hero, twice);
   const deck = multiCardPose({ at: 'deck' }, n, hero);
   const everUp = useRef(false);
   if (c.faceUp && c.card !== HIDDEN_CARD) everUp.current = true;
@@ -56,7 +56,7 @@ function MChips({ chips, n, offset, speed, hero }: { chips: MVChips; n: number; 
 }
 
 /** 남은 시간 막대 (서버 마감 시각 기준) */
-function TurnClock({ deadline }: { deadline: number }) {
+function TurnClock({ deadline, total }: { deadline: number; total: number }) {
   const [left, setLeft] = useState(deadline - Date.now());
   useEffect(() => {
     const t = setInterval(() => setLeft(deadline - Date.now()), 250);
@@ -65,13 +65,13 @@ function TurnClock({ deadline }: { deadline: number }) {
   const sec = Math.max(0, Math.ceil(left / 1000));
   return (
     <div className={`turn-clock${sec <= 10 ? ' low' : ''}`}>
-      <i style={{ width: `${Math.max(0, Math.min(1, left / 30_000)) * 100}%` }} />
+      <i style={{ width: `${Math.max(0, Math.min(1, left / total)) * 100}%` }} />
       <span>{sec}</span>
     </div>
   );
 }
 
-function SeatBox({ v, seat, name, turn, deadline, hero, reaction, bubble }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; hero: number | null; reaction?: { emoji: string; id: number }; bubble?: { text: string; id: number } }) {
+function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; turnMs: number; hero: number | null; reaction?: { emoji: string; id: number }; bubble?: { text: string; id: number } }) {
   const p = seatPos(seat, v.n);
   const badge = v.badges[seat];
   const isWinner = !!v.result && (v.result.won[seat] ?? 0) > 0;
@@ -115,7 +115,7 @@ function SeatBox({ v, seat, name, turn, deadline, hero, reaction, bubble }: { v:
         <AnimatedNumber value={v.stacks[seat] ?? 0} />
       </div>
       {label && <div className="mseat-hand">{label}</div>}
-      {turn && deadline && <TurnClock deadline={deadline} />}
+      {turn && deadline && <TurnClock deadline={deadline} total={turnMs} />}
       <AnimatePresence>
         {badge && (
           <motion.div key={badge.text} className={`mbadge ${seat === 0 ? 'below' : p.x > 700 ? 'left' : 'right'} badge-${badge.kind === 'out' ? 'fold' : badge.kind}`} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
@@ -140,13 +140,15 @@ function ResultBanner({ v, names, spectator }: { v: MVisualState; names: string[
   return (
     <motion.div
       className={`result-banner mresult ${mine > 0 ? 'win' : 'lose'}`}
+      style={v.board2.length ? { top: 150 } : undefined}
       initial={{ opacity: 0, scale: 0.7, y: 10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ type: 'spring', duration: 0.5, bounce: 0.4 }}
     >
       <div className="rb-title">{title}</div>
       {detail && <div className="rb-detail">{detail}</div>}
-      {r.pots.length > 1 && <div className="rb-detail">사이드 팟 {r.pots.length - 1}개</div>}
+      {r.second && <div className="rb-detail">🔁 런잇 트와이스</div>}
+      {!r.second && r.pots.length > 1 && <div className="rb-detail">사이드 팟 {r.pots.length - 1}개</div>}
       {!spectator && <div className="rb-delta">내 손익 {delta >= 0 ? `+${won(delta)}` : `−${won(-delta)}`}</div>}
     </motion.div>
   );
@@ -158,6 +160,7 @@ export function MultiTable({
   names,
   turnSeat = null,
   deadline = null,
+  turnMs = 30_000,
   hero = 0,
   reactions = {},
   bubbles = {},
@@ -166,6 +169,8 @@ export function MultiTable({
   names: string[];
   turnSeat?: number | null;
   deadline?: number | null;
+  /** 차례 제한 시간 (시계 막대의 전체 길이) */
+  turnMs?: number;
   hero?: number | null;
   reactions?: Record<number, { emoji: string; id: number }>;
   bubbles?: Record<number, { text: string; id: number }>;
@@ -183,7 +188,7 @@ export function MultiTable({
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} pos={M_DECK} />
       {v.cards.map((c) => (
-        <MCard key={c.id} c={c} n={v.n} speed={speed} hero={hero} />
+        <MCard key={c.id} c={c} n={v.n} speed={speed} hero={hero} twice={v.board2.length > 0} />
       ))}
       {v.chips.map((c) => (
         <MChips key={c.id} chips={c} n={v.n} offset={offsets.get(c.id) ?? 0} speed={speed} hero={hero} />
@@ -198,7 +203,7 @@ export function MultiTable({
         );
       })}
       {v.pot > 0 && (
-        <div className="pot-label" style={{ left: M_POT.x + 40, top: M_POT.y }}>
+        <div className="pot-label" style={v.board2.length ? { left: 650, top: 430 } : { left: M_POT.x + 40, top: M_POT.y }}>
           팟 <AnimatedNumber value={v.pot} />
           {v.pots.length > 1 && <span className="side-pots"> · 사이드 {v.pots.slice(1).map(won).join(' / ')}</span>}
         </div>
@@ -214,7 +219,7 @@ export function MultiTable({
         </motion.div>
       )}
       {Array.from({ length: v.n }, (_, s) => (
-        <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} hero={hero} reaction={reactions[s]} bubble={bubbles[s]} />
+        <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} turnMs={turnMs} hero={hero} reaction={reactions[s]} bubble={bubbles[s]} />
       ))}
       <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} names={names} spectator={hero === null} />}</AnimatePresence>
     </Stage>

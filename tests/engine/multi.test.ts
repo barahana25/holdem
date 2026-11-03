@@ -5,10 +5,14 @@ import { type Action, applyAction, createMatch, DEFAULT_CONFIG, getLegalActions,
 import {
   applyMultiAction,
   computePots,
+  canRebuy,
   createMultiMatch,
+  declineRebuy,
   donateMulti,
+  endMultiMatch,
   getMultiLegal,
   leaveMulti,
+  rebuyMulti,
   type MEvent,
   type MLegal,
   type MMatchState,
@@ -241,6 +245,70 @@ describe('다인원 엔진 — 칩 선물 (D-041)', () => {
     expect(m.stacks[a]).toBe(10_000 - 500);
     expect(m.stacks[b]).toBe(10_000 + 500);
     expect(multiTotalChips(m)).toBe(total);
+  });
+});
+
+describe('다인원 엔진 — 런잇 트와이스 (D-042)', () => {
+  it('프리플랍 올인 둘: 보드를 두 번 깔고 팟을 반씩, 총량 보존, 첫 보드에 홀수 칩', () => {
+    const cfg: MatchConfig = { ...FLAT, startingStack: 10_001, runItTwice: true };
+    let m = startMultiHand(createMultiMatch(cfg, 'rit', 2, { firstButton: 0 })).state;
+    const total = multiTotalChips(m);
+    m = play(m, [{ type: 'allin' }, { type: 'call' }]).m;
+    const h = m.hand!;
+    expect(h.result).toBeTruthy();
+    expect(h.board).toHaveLength(5);
+    expect(h.board2).toHaveLength(5);
+    expect(new Set([...h.board, ...h.board2!]).size).toBe(10);
+    expect(h.result!.second).toHaveLength(2);
+    expect(h.result!.pots).toHaveLength(2);
+    expect(h.result!.pots[0]!.amount + h.result!.pots[1]!.amount).toBe(h.result!.pot);
+    expect(h.result!.pots[0]!.amount - h.result!.pots[1]!.amount).toBeLessThanOrEqual(1);
+    expect(multiTotalChips(m)).toBe(total);
+    const won = h.result!.won.reduce((a, b) => a + b, 0);
+    expect(won).toBe(h.result!.pot);
+  });
+
+  it('턴에서 올인이면 리버만 두 번, 쇼다운까지 간 보통 핸드는 두 번째 보드가 없다', () => {
+    const cfg: MatchConfig = { ...FLAT, runItTwice: true };
+    let m = startMultiHand(createMultiMatch(cfg, 'rit2', 2, { firstButton: 0 })).state;
+    // 프리플랍 콜·체크, 플랍 체크·체크, 턴 올인·콜
+    m = play(m, [{ type: 'call' }, { type: 'check' }, { type: 'check' }, { type: 'check' }, { type: 'check' }, { type: 'check' }]).m;
+    expect(m.hand!.street).toBe('river');
+    m = play(m, [{ type: 'allin' }, { type: 'call' }]).m; // 리버에서 올인 → 보드가 다 깔려 있으니 한 번만
+    expect(m.hand!.board2).toBeNull();
+    expect(m.hand!.result!.pots).toHaveLength(1);
+  });
+});
+
+describe('다인원 엔진 — 다시 사기·캐시 게임 (D-042)', () => {
+  it('리바이 1회: 탈락해도 다시 살 수 있는 동안은 우승자가 없고, 거절하면 끝난다', () => {
+    const cfg: MatchConfig = { ...FLAT, rebuys: 1 };
+    let m = startMultiHand(createMultiMatch(cfg, 'rb', 2, { firstButton: 0 })).state;
+    m = play(m, [{ type: 'allin' }, { type: 'call' }]).m;
+    const busted = m.stacks.indexOf(0);
+    expect(m.out[busted]).toBe(true);
+    expect(m.winner).toBeNull();
+    expect(canRebuy(m, busted)).toBe(true);
+    const r = rebuyMulti(m, busted);
+    expect(r.events).toEqual([{ t: 'rebuy', seat: busted, amount: 10_000, stacks: r.state.stacks }]);
+    expect(r.state.out[busted]).toBe(false);
+    expect(canRebuy(r.state, busted)).toBe(false); // 횟수 소진 (아직 탈락도 아님)
+    expect(() => rebuyMulti(r.state, busted)).toThrow();
+    // 거절 경로
+    const d = declineRebuy(m, busted);
+    expect(d.state.winner).toBe(1 - busted);
+    expect(d.events).toEqual([{ t: 'matchEnd', winner: 1 - busted }]);
+  });
+
+  it('캐시 게임: 무제한 리바이, 방장이 끝내면 칩이 많은 사람이 1등', () => {
+    const cfg: MatchConfig = { ...FLAT, mode: 'cash' };
+    let m = startMultiHand(createMultiMatch(cfg, 'cash', 3, { firstButton: 0 })).state;
+    while (!m.hand!.result) m = play(m, [getMultiLegal(m.hand!).canCheck ? { type: 'check' } : { type: 'call' }]).m;
+    expect(() => endMultiMatch(startMultiHand(m).state)).toThrow(); // 핸드 중에는 못 끝냄
+    const e = endMultiMatch(m);
+    const rich = m.stacks.indexOf(Math.max(...m.stacks));
+    expect(e.state.winner).toBe(rich);
+    expect(e.events).toEqual([{ t: 'matchEnd', winner: rich }]);
   });
 });
 

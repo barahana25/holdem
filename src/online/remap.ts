@@ -18,6 +18,7 @@ function rotateResult(r: MHandResult, v: number, n: number): MHandResult {
     winners: r.winners.map(d),
     pots: r.pots.map((p) => ({ ...p, eligible: p.eligible.map(d), winners: p.winners.map(d) })),
     shown: r.shown.map((x) => ({ ...x, seat: d(x.seat) })),
+    ...(r.second ? { second: r.second.map((x) => ({ ...x, seat: d(x.seat) })) } : {}),
   };
 }
 
@@ -33,7 +34,9 @@ export function rotateEvent(e: MEvent, v: number, n: number): MEvent {
     case 'playerOut':
       return { ...e, seat: d(e.seat) };
     case 'showdown':
-      return { ...e, hands: e.hands.map((h) => ({ ...h, seat: d(h.seat) })) };
+      return { ...e, hands: e.hands.map((h) => ({ ...h, seat: d(h.seat) })), ...(e.second ? { second: e.second.map((h) => ({ ...h, seat: d(h.seat) })) } : {}) };
+    case 'rebuy':
+      return { ...e, seat: d(e.seat), stacks: rotateArr(e.stacks, v) };
     case 'award':
       return { ...e, won: rotateArr(e.won, v), stacks: rotateArr(e.stacks, v), pots: e.pots.map((p) => ({ ...p, eligible: p.eligible.map(d), winners: p.winners.map(d) })) };
     case 'handEnd':
