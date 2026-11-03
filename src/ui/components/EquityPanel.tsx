@@ -44,7 +44,6 @@ function Gauge() {
 }
 
 function ConvergenceChart() {
-  const opp = useGame((s) => (s.online ? s.online.opponent || '상대' : '컴퓨터'));
   const live = useEquity((s) => s.live);
   const data = (live?.trajectory ?? []).map((d) => ({ n: d.n, equity: d.equity * 100, band: [d.lo * 100, d.hi * 100] as [number, number] }));
   if (data.length < 2) return null;
@@ -78,6 +77,7 @@ function ConvergenceChart() {
 const ORDER: Street[] = ['preflop', 'flop', 'turn', 'river'];
 
 function StreetChart() {
+  const opp = useGame((s) => (s.online ? s.online.opponent || '상대' : '컴퓨터'));
   const byStreet = useEquity((s) => s.byStreet);
   const data = ORDER.map((st) => {
     const p = byStreet.find((b) => b.street === st);
