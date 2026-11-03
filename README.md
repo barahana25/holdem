@@ -18,6 +18,14 @@ npm run dev        # 화면 http://localhost:5199 + 온라인 서버 5200
 npm test           # 테스트
 ```
 
+## 이 PC로 외부 공개 (Cloudflare 터널, 계정 불필요)
+
+```bash
+npm run share
+```
+
+빌드 → 서버(5300) → Cloudflare 빠른 터널 순서로 실행하고 `https://xxxx.trycloudflare.com` 주소를 출력합니다. 그 주소를 공유하면 누구나 접속할 수 있고 온라인 대전도 됩니다. PC가 켜져 있고 이 창이 열려 있는 동안만 접속되며, 다시 실행하면 주소가 바뀝니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다.
+
 ## 배포 (Render, 무료)
 
 Node 서버 하나가 화면(`dist`)과 온라인 대전(WebSocket)을 함께 처리합니다. 정적 호스팅(GitHub Pages 등)에서는 컴퓨터 대전만 되고 온라인 대전은 안 됩니다.

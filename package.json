@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.engine.json && tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
-    "bench": "tsx bench/run-all.ts"
+    "bench": "tsx bench/run-all.ts",
+    "share": "node scripts/share.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",

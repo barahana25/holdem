@@ -1,0 +1,38 @@
+// 이 PC를 서버로 외부 공개 (D-036): 운영 빌드 → 서버(5300) → Cloudflare 빠른 터널. 사용: npm run share
+// 계정 없이 https://xxxx.trycloudflare.com 주소가 생긴다. 이 창을 닫거나 PC가 꺼지면 접속이 끊기고, 다시 실행하면 주소가 바뀐다.
+import { execSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
+const PORT = process.env.PORT ?? '5300';
+const CF = ['C:/Program Files (x86)/cloudflared/cloudflared.exe', 'C:/Program Files/cloudflared/cloudflared.exe'].find(existsSync) ?? 'cloudflared';
+
+console.log('1/3 빌드 중…');
+execSync('npm run build', { stdio: 'inherit' });
+
+console.log(`2/3 서버 시작 (포트 ${PORT})`);
+const server = spawn('npx', ['tsx', 'server/index.ts'], { stdio: 'inherit', shell: true, env: { ...process.env, PORT } });
+
+console.log('3/3 Cloudflare 터널 여는 중…');
+const tunnel = spawn(CF, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`]);
+let shown = false;
+const watch = (buf) => {
+  const m = String(buf).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+  if (m && !shown) {
+    shown = true;
+    console.log(`\n  ▶ 외부 접속 주소: ${m[0]}\n    (이 창을 닫으면 끊깁니다. Ctrl+C로 종료)\n`);
+  }
+};
+tunnel.stdout.on('data', watch);
+tunnel.stderr.on('data', watch);
+
+const stop = () => {
+  tunnel.kill();
+  server.kill();
+  process.exit(0);
+};
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
+tunnel.on('exit', (code) => {
+  console.error(`터널 종료 (코드 ${code})`);
+  stop();
+});
