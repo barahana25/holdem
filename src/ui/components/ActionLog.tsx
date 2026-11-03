@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { LogEntry } from '../director/visual';
+import type { MLogEntry } from '../director/multiVisual';
 
-export function ActionLog({ log, title = '행동 로그', oppLabel = 'AI' }: { log: LogEntry[]; title?: string; oppLabel?: string }) {
+/** who: 좌석 → 짧은 이름 (기본: 0 = 나, 그 외 AI). 다인원은 이름을 넘긴다 */
+export function ActionLog({ log, title = '행동 로그', who = (s) => (s === 0 ? '나' : 'AI') }: { log: (LogEntry | MLogEntry)[]; title?: string; who?: (seat: number) => string }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // 로그 상자 안에서만 스크롤한다. scrollIntoView는 조상(문서)까지 움직여 좁은 화면에서 페이지가 로그 쪽으로 끌려 내려갔다 (D-030)
@@ -23,7 +25,7 @@ export function ActionLog({ log, title = '행동 로그', oppLabel = 'AI' }: { l
             </div>
           ) : (
             <div key={i} className={`log-act tone-${e.tone}`}>
-              <span className={`who who-${e.seat}`}>{e.seat === 0 ? '나' : oppLabel}</span>
+              <span className={`who who-${e.seat === 0 ? 0 : 1}`}>{who(e.seat)}</span>
               {e.text}
             </div>
           ),

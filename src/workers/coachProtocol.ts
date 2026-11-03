@@ -1,12 +1,12 @@
 import type { HandReview } from '../engine/coach';
-import type { HandRecord } from '../engine/records';
+import type { AnyHandRecord } from '../engine/records';
 
 // main ↔ coach.worker 메시지 형식. 핸드마다 결과를 하나씩 돌려줘 진행률을 보일 수 있다.
 
 export interface CoachReviewRequest {
   type: 'review';
   jobId: number;
-  hands: HandRecord[];
+  hands: AnyHandRecord[];
 }
 
 export interface CoachCancelRequest {

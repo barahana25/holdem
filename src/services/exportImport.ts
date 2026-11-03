@@ -1,3 +1,4 @@
+import type { MultiHandRecord } from '../engine/multi';
 import { type HandRecord, type MatchRecord, SCHEMA_VERSION, validCards } from '../engine/records';
 import { db as defaultDb, type HoldemDB } from './db';
 
@@ -9,11 +10,13 @@ export interface ExportFile {
   exportedAt: string;
   matches: MatchRecord[];
   hands: HandRecord[];
+  /** 다인원 온라인 핸드 (없으면 빈 배열로 본다 — 예전 파일 호환) */
+  multiHands?: MultiHandRecord[];
 }
 
 export async function exportAll(db: HoldemDB = defaultDb): Promise<ExportFile> {
-  const [matches, hands] = await Promise.all([db.matches.toArray(), db.hands.toArray()]);
-  return { app: 'holdem-lab', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), matches, hands };
+  const [matches, hands, multiHands] = await Promise.all([db.matches.toArray(), db.hands.toArray(), db.multiHands.toArray()]);
+  return { app: 'holdem-lab', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), matches, hands, multiHands };
 }
 
 export interface ImportReport {
@@ -50,6 +53,18 @@ function checkHand(h: unknown, i: number): string | null {
   return null;
 }
 
+function checkMultiHand(h: unknown, i: number): string | null {
+  if (!isObj(h) || h.kind !== 'multi') return `multiHands[${i}]: 형식 오류`;
+  if (typeof h.id !== 'string' || typeof h.matchId !== 'string') return `multiHands[${i}]: id/matchId 없음`;
+  if (!isNum(h.handNo) || !isNum(h.startedAt) || !isNum(h.n) || (h.n as number) < 2 || (h.n as number) > 10) return `multiHands[${i}]: handNo/startedAt/n 오류`;
+  if (!Array.isArray(h.hole) || h.hole.length !== h.n || !h.hole.every((x) => validCards(x) && (x.length === 0 || x.length === 2))) return `multiHands[${i}]: 홀카드 오류`;
+  if (!validCards(h.board) || (h.board as string[]).length > 5) return `multiHands[${i}]: 보드 오류`;
+  if (!Array.isArray(h.events) || !Array.isArray(h.actions) || !Array.isArray(h.inHand)) return `multiHands[${i}]: events/actions 없음`;
+  const r = h.result;
+  if (!isObj(r) || !isNum(r.playerDelta) || !Array.isArray(r.winners)) return `multiHands[${i}]: result 오류`;
+  return null;
+}
+
 export function validateImport(json: unknown): { file: ExportFile | null; errors: string[] } {
   if (!isObj(json) || json.app !== 'holdem-lab') return { file: null, errors: ['Hold\'em Lab 내보내기 파일이 아닙니다'] };
   if (json.schemaVersion !== SCHEMA_VERSION) return { file: null, errors: [`지원하지 않는 버전: ${String(json.schemaVersion)}`] };
@@ -65,7 +80,12 @@ export function validateImport(json: unknown): { file: ExportFile | null; errors
     if (e) errors.push(e);
     return !e;
   }) as HandRecord[];
-  return { file: { app: 'holdem-lab', schemaVersion: SCHEMA_VERSION, exportedAt: String(json.exportedAt ?? ''), matches, hands }, errors };
+  const multiHands = (Array.isArray(json.multiHands) ? (json.multiHands as unknown[]) : []).filter((h, i) => {
+    const e = checkMultiHand(h, i);
+    if (e) errors.push(e);
+    return !e;
+  }) as MultiHandRecord[];
+  return { file: { app: 'holdem-lab', schemaVersion: SCHEMA_VERSION, exportedAt: String(json.exportedAt ?? ''), matches, hands, multiHands }, errors };
 }
 
 export async function importData(json: unknown, db: HoldemDB = defaultDb): Promise<ImportReport> {
@@ -74,16 +94,20 @@ export async function importData(json: unknown, db: HoldemDB = defaultDb): Promi
   let skipped = 0;
   let addedMatches = 0;
   let addedHands = 0;
-  await db.transaction('rw', db.matches, db.hands, async () => {
+  await db.transaction('rw', db.matches, db.hands, db.multiHands, async () => {
     const existingM = new Set(await db.matches.toCollection().primaryKeys());
     const existingH = new Set(await db.hands.toCollection().primaryKeys());
+    const existingMH = new Set(await db.multiHands.toCollection().primaryKeys());
     const newM = file.matches.filter((m) => !existingM.has(m.id));
     const newH = file.hands.filter((h) => !existingH.has(h.id));
-    skipped = file.matches.length - newM.length + (file.hands.length - newH.length);
+    const multi = file.multiHands ?? [];
+    const newMH = multi.filter((h) => !existingMH.has(h.id));
+    skipped = file.matches.length - newM.length + (file.hands.length - newH.length) + (multi.length - newMH.length);
     await db.matches.bulkAdd(newM);
     await db.hands.bulkAdd(newH);
+    await db.multiHands.bulkAdd(newMH);
     addedMatches = newM.length;
-    addedHands = newH.length;
+    addedHands = newH.length + newMH.length;
   });
   return { addedMatches, addedHands, skipped, errors };
 }

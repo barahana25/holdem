@@ -1,8 +1,7 @@
 import { motion } from 'framer-motion';
 import { Area, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Street } from '../../engine/game';
-import { useEquity } from '../../store/equityStore';
-import { useGame } from '../../store/gameStore';
+import { type EquityStoreHook, useEquity } from '../../store/equityStore';
 import { useSettings } from '../../store/settingsStore';
 import { pct, STREET_NAME } from '../format';
 
@@ -13,8 +12,8 @@ const TIE = '#6b6f6a';
 const GRID = 'rgba(255,255,255,0.08)';
 const AXIS = 'rgba(255,255,255,0.45)';
 
-function Gauge() {
-  const live = useEquity((s) => s.live);
+function Gauge({ store }: { store: EquityStoreHook }) {
+  const live = store((s) => s.live);
   const p = live?.latest;
   const speed = useSettings((s) => s.animSpeed);
   const t = speed <= 0 ? { duration: 0 } : { duration: 0.35 / speed };
@@ -43,8 +42,8 @@ function Gauge() {
   );
 }
 
-function ConvergenceChart() {
-  const live = useEquity((s) => s.live);
+function ConvergenceChart({ store }: { store: EquityStoreHook }) {
+  const live = store((s) => s.live);
   const data = (live?.trajectory ?? []).map((d) => ({ n: d.n, equity: d.equity * 100, band: [d.lo * 100, d.hi * 100] as [number, number] }));
   if (data.length < 2) return null;
   return (
@@ -76,9 +75,8 @@ function ConvergenceChart() {
 
 const ORDER: Street[] = ['preflop', 'flop', 'turn', 'river'];
 
-function StreetChart() {
-  const opp = useGame((s) => (s.online ? s.online.opponent || '상대' : '컴퓨터'));
-  const byStreet = useEquity((s) => s.byStreet);
+function StreetChart({ store, opp }: { store: EquityStoreHook; opp: string }) {
+  const byStreet = store((s) => s.byStreet);
   const data = ORDER.map((st) => {
     const p = byStreet.find((b) => b.street === st);
     return { street: STREET_NAME[st], me: p ? p.equity * 100 : null, ai: p ? (p.lose + p.tie / 2) * 100 : null };
@@ -104,20 +102,26 @@ function StreetChart() {
   );
 }
 
-export function EquityPanel() {
-  const mode = useSettings((s) => s.equityMode);
+/** store: 오프라인(기본) 또는 온라인 승률 스토어, opp: 상대 이름 (다인원은 "상대들") */
+export function EquityPanel({ store = useEquity, opp = '컴퓨터' }: { store?: EquityStoreHook; opp?: string }) {
+  const mode = store((s) => s.mode);
+  const opponents = store((s) => s.opponents);
   return (
     <section className="panel">
       <header className="panel-head">
         <h2>실시간 승률</h2>
-        <span className="tag">{mode === 'player' ? '플레이어 시점 · 몬테카를로' : '관전 시점 · 완전 탐색'}</span>
+        <span className="tag">{mode === 'player' ? `플레이어 시점 · 몬테카를로${opponents > 1 ? ` · 상대 ${opponents}명` : ''}` : '관전 시점 · 완전 탐색'}</span>
       </header>
       <p className="panel-note">
-        {mode === 'player' ? '상대 패를 모르는 상태에서 상대 핸드를 무작위로 가정한 승률' : '양쪽 패를 모두 알고 남은 보드를 전부 나열한 정확한 승률'}
+        {mode === 'player'
+          ? opponents > 1
+            ? `남은 상대 ${opponents}명의 핸드를 무작위로 가정하고, 모두를 이길 확률`
+            : '상대 패를 모르는 상태에서 상대 핸드를 무작위로 가정한 승률'
+          : '양쪽 패를 모두 알고 남은 보드를 전부 나열한 정확한 승률'}
       </p>
-      <Gauge />
-      <ConvergenceChart />
-      <StreetChart />
+      <Gauge store={store} />
+      <ConvergenceChart store={store} />
+      <StreetChart store={store} opp={opp} />
     </section>
   );
 }

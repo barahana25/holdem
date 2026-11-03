@@ -1,29 +1,46 @@
 import type { Card } from '../engine/cards';
-import type { Action, GameEvent, MatchConfig, Pair, PlayerView } from '../engine/game';
-import type { HandRecord } from '../engine/records';
+import type { Action, MatchConfig } from '../engine/game';
+import type { MEvent, MultiHandRecord, MView } from '../engine/multi';
 
-// 온라인 1대1 (D-034): 클라이언트 ↔ 서버 메시지. 서버만 덱을 들고, 각자에게는 자기 시점(좌석 0으로 재배치)만 보낸다.
+// 온라인 방 (D-034 → D-037: 2~10명). 서버만 덱을 들고, 각자에게는 자기 시점(나 = 좌석 0으로 회전)만 보낸다.
 
-/** 상대 홀카드 자리에 넣는 값. 화면은 뒷면만 그리므로 실제 카드는 알 수 없다 */
+/** 남의 홀카드 자리에 넣는 값. 화면은 뒷면만 그리므로 실제 카드는 알 수 없다 */
 export const HIDDEN_CARD: Card = -1;
 
 export const ONLINE_PORT = 5200;
+export const MAX_PLAYERS = 10;
+/** 한 차례 제한 시간 (넘으면 체크, 체크할 수 없으면 폴드) */
+export const TURN_MS = 30_000;
+/** 핸드가 끝나고 다음 핸드까지 (쇼다운 연출을 볼 시간) */
+export const NEXT_HAND_MS = 7_000;
+
+/** 방장이 정하고 방 전체에 똑같이 적용된다 (한 사람만 승률을 보면 불공평하므로) */
+export interface RoomSettings {
+  showEquity: boolean;
+  showCoach: boolean;
+}
+
+export const DEFAULT_ROOM_SETTINGS: RoomSettings = { showEquity: true, showCoach: true };
 
 export type ClientMessage =
-  | { type: 'create'; name: string }
+  | { type: 'create'; name: string; settings: RoomSettings }
   | { type: 'join'; roomId: string; name: string }
+  /** 방장: 대기 중 설정 변경 */
+  | { type: 'settings'; settings: RoomSettings }
+  /** 방장: 게임 시작 (끝난 뒤에는 재대결) */
+  | { type: 'start' }
   | { type: 'act'; action: Action }
-  /** 다음 핸드(또는 재대결) 준비 */
-  | { type: 'next' }
   | { type: 'leave' };
 
 export type ServerMessage =
-  | { type: 'room'; roomId: string; seat: 0 | 1; players: Pair<string | null> }
-  | { type: 'matchStart'; matchId: string; seed: string; config: MatchConfig; opponent: string; stacks: Pair<number> }
-  /** 이 클라이언트 시점(좌석 0)으로 재배치되고 상대 카드가 가려진 이벤트와, 행동할 차례면 시점 */
-  | { type: 'events'; events: GameEvent[]; view: PlayerView | null }
-  /** 핸드가 끝나면 양쪽 카드가 담긴 기록 (친선전 규칙: 경기 후 분석을 위해 공개) */
-  | { type: 'handRecord'; record: HandRecord }
-  | { type: 'waitingNext'; ready: Pair<boolean> }
-  | { type: 'opponentLeft' }
+  /** 대기실 상태. you·host는 players 안의 위치 */
+  | { type: 'room'; roomId: string; you: number; host: number; players: string[]; status: 'waiting' | 'playing' | 'ended'; settings: RoomSettings }
+  /** names·stacks는 나 = 0으로 회전된 좌석 순서 */
+  | { type: 'matchStart'; matchId: string; seed: string; config: MatchConfig; names: string[]; stacks: number[]; settings: RoomSettings }
+  | { type: 'events'; events: MEvent[]; view: MView | null }
+  /** 지금 차례인 좌석(회전)과 제한 시각 (epoch ms). null이면 타이머 없음 */
+  | { type: 'turn'; seat: number | null; deadline: number | null }
+  /** 핸드가 끝나면 내가 본 것만 담긴 기록 */
+  | { type: 'handRecord'; record: MultiHandRecord }
+  | { type: 'playerLeft'; seat: number; name: string }
   | { type: 'error'; message: string };

@@ -19,6 +19,8 @@ export interface Settings {
   animSpeed: number;
   autoNextHand: boolean;
   showAiDebug: boolean;
+  /** 실시간 승률 패널 (끄면 계산도 하지 않는다) */
+  showEquity: boolean;
   /** 핸드가 끝나면 코치 피드백 패널을 보인다 */
   showCoach: boolean;
   sound: boolean;
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   animSpeed: 1,
   autoNextHand: false,
   showAiDebug: false,
+  showEquity: true,
   showCoach: true,
   sound: true,
 };

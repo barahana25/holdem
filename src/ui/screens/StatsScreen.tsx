@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { aggregateByPeriod, buildHeatmap, type PeriodUnit, summarize } from '../../engine/stats';
+import { multiToStatHand } from '../../engine/multi';
+import { aggregateByPeriod, buildHeatmap, type PeriodUnit, type StatHand, summarize } from '../../engine/stats';
 import { exportAll, importData } from '../../services/exportImport';
 import { clearAll } from '../../services/records';
 import { HEAT_METRICS, type HeatMetric, Heatmap } from '../components/Heatmap';
@@ -80,8 +81,9 @@ export function StatsScreen() {
   const [metric, setMetric] = useState<HeatMetric>('theoretical');
   const [unit, setUnit] = useState<PeriodUnit>('day');
 
-  const hands = data?.hands ?? [];
   const matches = data?.matches ?? [];
+  // 1대1 기록과 다인원 기록을 같은 통계로 (다인원은 "나 대 나머지")
+  const hands = useMemo<StatHand[]>(() => [...(data?.hands ?? []), ...(data?.multiHands ?? []).map(multiToStatHand)].sort((a, b) => a.startedAt - b.startedAt), [data]);
   const summary = useMemo(() => summarize(hands, matches), [hands, matches]);
   const grid = useMemo(() => buildHeatmap(hands), [hands]);
   const periods = useMemo(() => aggregateByPeriod(hands, matches, unit), [hands, matches, unit]);

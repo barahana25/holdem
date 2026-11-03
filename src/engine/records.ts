@@ -24,6 +24,10 @@ import { startingHandKey } from './startingHands';
 
 export const SCHEMA_VERSION = 1;
 
+/** 코치·리플레이가 다루는 핸드 기록: 1대1 또는 다인원 (D-037) */
+export type AnyHandRecord = HandRecord | import('./multi/records').MultiHandRecord;
+
+
 export type MatchResult = 'win' | 'loss' | 'abandoned' | 'in-progress';
 
 export interface MatchRecord {
@@ -35,6 +39,8 @@ export interface MatchRecord {
   /** AI 난이도. 온라인 사람 상대는 'human' (D-034) */
   difficulty: 'easy' | 'normal' | 'hard' | 'human';
   opponentName?: string;
+  /** 다인원 방: 좌석 순서의 이름 (0 = 나) */
+  players?: string[];
   config: MatchConfig;
   result: MatchResult;
   handsPlayed: number;

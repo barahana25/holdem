@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { HandReview } from '../engine/coach';
-import type { HandRecord } from '../engine/records';
+import type { AnyHandRecord } from '../engine/records';
 import { type CoachJob, coachClient } from '../services/coachClient';
 
 // 코치 평가 결과 보관. 테이블 패널은 latest, 코치 화면은 byHand 전체를 쓴다.
@@ -13,9 +13,9 @@ interface CoachStore {
   progress: { done: number; total: number } | null;
   error: string | null;
   /** 핸드 하나 평가 (게임 중 핸드가 끝날 때) */
-  reviewOne(hand: HandRecord): void;
+  reviewOne(hand: AnyHandRecord): void;
   /** 여러 핸드 평가 (코치 화면). 이전 일괄 작업은 취소한다 */
-  reviewAll(hands: readonly HandRecord[]): void;
+  reviewAll(hands: readonly AnyHandRecord[]): void;
   clear(): void;
 }
 

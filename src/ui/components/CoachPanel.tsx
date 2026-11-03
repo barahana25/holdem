@@ -271,16 +271,24 @@ function GuideDetail({ d }: { d: DecisionReview }) {
 }
 
 /** 테이블 옆 패널: 가장 최근에 끝난 핸드의 평가 */
+/** 컴퓨터 대전 테이블 옆 패널 (설정의 AI 코치 켜기/끄기를 따른다) */
 export function CoachPanel() {
   const show = useSettings((s) => s.showCoach);
-  const latestId = useCoach((s) => s.latestId);
-  const review = useCoach((s) => (latestId ? s.byHand[latestId] : undefined));
   const phase = useGame((s) => s.phase);
   const handNo = useGame((s) => s.visual.handNo);
-  const openCoach = useNav((s) => s.setTab);
   if (!show) return null;
-  // 핸드가 진행 중이면 지난 핸드 평가는 접어 둔다 (지금 핸드에 대한 힌트로 오해하지 않게)
-  const resting = phase === 'handOver' || phase === 'matchOver' || phase === 'idle';
+  return <CoachFeedback handNo={handNo} resting={phase === 'handOver' || phase === 'matchOver' || phase === 'idle'} idle={phase === 'idle'} />;
+}
+
+/**
+ * 가장 최근에 끝난 핸드의 평가. 온라인 방도 같이 쓴다.
+ * resting: 핸드 사이인가 — 핸드가 진행 중이면 지난 평가를 접어 둔다 (지금 핸드에 대한 힌트로 오해하지 않게)
+ */
+export function CoachFeedback({ handNo, resting, idle }: { handNo: number; resting: boolean; idle: boolean }) {
+  const latestId = useCoach((s) => s.latestId);
+  const review = useCoach((s) => (latestId ? s.byHand[latestId] : undefined));
+  const openCoach = useNav((s) => s.setTab);
+  const phase = idle ? 'idle' : resting ? 'handOver' : 'playing';
   const current = review && review.handNo === handNo && resting ? review : null;
 
   return (

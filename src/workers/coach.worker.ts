@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { reviewHand } from '../engine/coach';
+import { reviewHand, reviewMultiHand } from '../engine/coach';
 import type { CoachRequest, CoachResponse } from './coachProtocol';
 
 // 코치 평가 Worker: 핸드 하나당 몬테카를로 수천 회 × 결정 수라서 메인 스레드에서 돌리지 않는다.
@@ -19,7 +19,7 @@ self.onmessage = async (e: MessageEvent<CoachRequest>) => {
   try {
     for (const [index, hand] of hands.entries()) {
       if (cancelled.has(jobId)) break;
-      post({ jobId, type: 'review', review: reviewHand(hand), index, total: hands.length });
+      post({ jobId, type: 'review', review: 'kind' in hand && hand.kind === 'multi' ? reviewMultiHand(hand) : reviewHand(hand as Exclude<typeof hand, { kind: 'multi' }>), index, total: hands.length });
       await yieldToEventLoop();
     }
     post({ jobId, type: 'done' });

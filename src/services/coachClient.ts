@@ -1,5 +1,5 @@
 import { COACH_VERSION, type HandReview } from '../engine/coach';
-import type { HandRecord } from '../engine/records';
+import type { AnyHandRecord } from '../engine/records';
 import type { CoachRequest, CoachResponse } from '../workers/coachProtocol';
 
 // 화면 쪽에서 코치 Worker를 쓰는 래퍼. 평가는 결정론적이므로 핸드 ID별로 메모리에 캐시한다.
@@ -30,7 +30,7 @@ export class CoachClient {
   }
 
   /** 캐시에 없는 핸드만 Worker에 보내고, 하나씩 끝날 때마다 onReview를 부른다 */
-  review(hands: readonly HandRecord[], onReview: (review: HandReview, progress: { done: number; total: number }) => void): CoachJob {
+  review(hands: readonly AnyHandRecord[], onReview: (review: HandReview, progress: { done: number; total: number }) => void): CoachJob {
     const need = hands.filter((h) => !this.cache.has(h.id));
     const total = hands.length;
     let doneCount = 0;

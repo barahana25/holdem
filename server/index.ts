@@ -2,12 +2,11 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { Seat } from '../src/engine/game';
 import { ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
 import { type Client, Room } from './room';
 import { parseClientMessage } from './validate';
 
-// 온라인 1대1 서버 (D-034): 방 만들기/입장 + 엔진 실행. 사용: npm run dev:server (개발) / npm start (배포, dist도 같이 서빙)
+// 온라인 방 서버 (D-034, D-037: 2~10명): 방 만들기/입장 + 엔진 실행. 사용: npm run dev:server (개발) / npm start (배포, dist도 같이 서빙)
 // 외부 공개용 보호 장치 (D-035): 메시지 크기·속도 제한, 입력 검증, 방 개수 상한, 끊긴 연결 정리
 
 const PORT = Number(process.env.PORT ?? ONLINE_PORT);
@@ -64,7 +63,7 @@ const alive = new WeakMap<WebSocket, boolean>();
 
 wss.on('connection', (ws: WebSocket) => {
   let room: Room | null = null;
-  let seat: Seat | null = null;
+  let client: Client | null = null;
   let windowStart = Date.now();
   let count = 0;
   alive.set(ws, true);
@@ -72,12 +71,15 @@ wss.on('connection', (ws: WebSocket) => {
 
   const send = (m: ServerMessage) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
   const leave = () => {
-    if (room && seat !== null) {
-      room.leave(seat);
-      if (!room.clients[0] && !room.clients[1]) rooms.delete(room.id);
+    if (room && client) {
+      room.leave(client);
+      if (room.empty) {
+        room.dispose();
+        rooms.delete(room.id);
+      }
     }
     room = null;
-    seat = null;
+    client = null;
   };
 
   ws.on('message', (raw) => {
@@ -99,27 +101,33 @@ wss.on('connection', (ws: WebSocket) => {
         if (rooms.size >= MAX_ROOMS) return send({ type: 'error', message: '서버에 방이 너무 많습니다. 잠시 뒤 다시 시도하세요' });
         let id = newRoomId();
         while (rooms.has(id)) id = newRoomId();
-        const r = new Room(id);
+        const r = new Room(id, msg.settings);
         rooms.set(id, r);
+        const c: Client = { name: msg.name, send };
+        r.join(c);
         room = r;
-        seat = r.join({ name: msg.name, send } satisfies Client);
+        client = c;
         break;
       }
       case 'join': {
         leave();
         const r = rooms.get(msg.roomId);
         if (!r) return send({ type: 'error', message: '그 코드의 방이 없습니다' });
-        const s = r.join({ name: msg.name, send } satisfies Client);
-        if (s === null) return send({ type: 'error', message: '방이 꽉 찼습니다' });
+        const c: Client = { name: msg.name, send };
+        const res = r.join(c);
+        if (typeof res === 'string') return send({ type: 'error', message: res });
         room = r;
-        seat = s;
+        client = c;
         break;
       }
-      case 'act':
-        if (room && seat !== null) room.act(seat, msg.action);
+      case 'settings':
+        if (room && client) room.setSettings(client, msg.settings);
         break;
-      case 'next':
-        if (room && seat !== null) room.next(seat);
+      case 'start':
+        if (room && client) room.start(client);
+        break;
+      case 'act':
+        if (room && client) room.act(client, msg.action);
         break;
       case 'leave':
         leave();

@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import type { MultiHandRecord } from '../engine/multi';
 import type { HandRecord, MatchRecord } from '../engine/records';
 import { db as defaultDb, type HoldemDB } from './db';
 
@@ -15,6 +16,10 @@ export async function saveHand(hand: HandRecord, db: HoldemDB = defaultDb): Prom
 }
 
 /** 진행 중으로 남아 있는 매치를 중도 포기로 표시 (새 게임 시작·앱 재시작 시) */
+export async function saveMultiHand(hand: MultiHandRecord, db: HoldemDB = defaultDb): Promise<void> {
+  await db.multiHands.put(hand);
+}
+
 export async function abandonOpenMatches(exceptId: string | null, db: HoldemDB = defaultDb): Promise<void> {
   const open = await db.matches.where('result').equals('in-progress').toArray();
   await Promise.all(
@@ -22,9 +27,19 @@ export async function abandonOpenMatches(exceptId: string | null, db: HoldemDB =
   );
 }
 
-export async function loadAll(db: HoldemDB = defaultDb): Promise<{ matches: MatchRecord[]; hands: HandRecord[] }> {
-  const [matches, hands] = await Promise.all([db.matches.orderBy('startedAt').toArray(), db.hands.orderBy('startedAt').toArray()]);
-  return { matches, hands };
+export interface AllRecords {
+  matches: MatchRecord[];
+  hands: HandRecord[];
+  multiHands: MultiHandRecord[];
+}
+
+export async function loadAll(db: HoldemDB = defaultDb): Promise<AllRecords> {
+  const [matches, hands, multiHands] = await Promise.all([
+    db.matches.orderBy('startedAt').toArray(),
+    db.hands.orderBy('startedAt').toArray(),
+    db.multiHands.orderBy('startedAt').toArray(),
+  ]);
+  return { matches, hands, multiHands };
 }
 
 export async function handsOfMatch(matchId: string, db: HoldemDB = defaultDb): Promise<HandRecord[]> {
@@ -32,9 +47,10 @@ export async function handsOfMatch(matchId: string, db: HoldemDB = defaultDb): P
 }
 
 export async function clearAll(db: HoldemDB = defaultDb): Promise<void> {
-  await db.transaction('rw', db.matches, db.hands, async () => {
+  await db.transaction('rw', db.matches, db.hands, db.multiHands, async () => {
     await db.matches.clear();
     await db.hands.clear();
+    await db.multiHands.clear();
   });
 }
 

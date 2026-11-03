@@ -72,7 +72,7 @@ export function CoachScreen() {
   const reviewAll = useCoach((s) => s.reviewAll);
   const openReplay = useNav((s) => s.openReplay);
 
-  const hands = data?.hands ?? [];
+  const hands = useMemo(() => [...(data?.hands ?? []), ...(data?.multiHands ?? [])].sort((a, b) => a.startedAt - b.startedAt), [data]);
   useEffect(() => {
     if (hands.length) reviewAll(hands);
   }, [hands, reviewAll]);

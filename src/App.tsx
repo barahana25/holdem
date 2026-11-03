@@ -37,7 +37,7 @@ export default function App() {
         <div hidden={tab !== 'table'}>
           <TableScreen active={tab === 'table'} />
         </div>
-        {tab === 'online' && <OnlineScreen />}
+        {tab === 'online' && <OnlineScreen active />}
         {tab === 'coach' && <CoachScreen />}
         {tab === 'settings' && <SettingsScreen />}
         {tab === 'stats' && <StatsScreen />}

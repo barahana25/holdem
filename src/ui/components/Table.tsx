@@ -11,7 +11,7 @@ import { ChipStack } from './ChipStack';
 import { CardBack, CardFace } from './PlayingCard';
 
 /** 1000×640 가상 무대를 컨테이너 폭에 맞춰 확대/축소 */
-function Stage({ children }: { children: ReactNode }) {
+export function Stage({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
@@ -29,7 +29,7 @@ function Stage({ children }: { children: ReactNode }) {
   );
 }
 
-function Felt() {
+export function Felt() {
   // 화면에 테이블이 여러 개(게임·리플레이) 있을 수 있어 그라데이션 ID를 인스턴스마다 다르게 한다.
   // 같은 ID면 숨겨진 테이블의 정의를 참조해 펠트가 비어 보였다.
   const id = useId().replace(/:/g, '');
@@ -113,10 +113,10 @@ function ChipPile({ chips, offset, speed }: { chips: VChips; offset: number; spe
 }
 
 /** 덱: 셔플할 때 두 묶음으로 갈라졌다가 합쳐진다 */
-function Deck({ shuffling, seq, speed }: { shuffling: boolean; seq: number; speed: number }) {
+export function Deck({ shuffling, seq, speed, pos = DECK_POS }: { shuffling: boolean; seq: number; speed: number; pos?: { x: number; y: number } }) {
   const halves = [-1, 1];
   return (
-    <div className="deck" style={{ left: DECK_POS.x - CARD.w / 2, top: DECK_POS.y - CARD.h / 2, width: CARD.w, height: CARD.h }}>
+    <div className="deck" style={{ left: pos.x - CARD.w / 2, top: pos.y - CARD.h / 2, width: CARD.w, height: CARD.h }}>
       {[3, 2, 1].map((k) => (
         <div key={k} className="deck-layer" style={{ transform: `translate(${k * 1.5}px, ${-k * 1.5}px) rotate(-6deg)` }}>
           <CardBack />

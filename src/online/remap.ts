@@ -1,83 +1,89 @@
-import type { GameEvent, HandResult, HandState, LoggedAction, Pair, PlayerView, Seat } from '../engine/game';
+import type { MEvent, MHandResult, MHandState, MView } from '../engine/multi';
 import { HIDDEN_CARD } from './protocol';
 
-// 좌석 재배치 (D-034): 화면·승률·코치·기록은 모두 "나 = 좌석 0"을 가정한다.
-// 서버의 실제 좌석이 1인 플레이어에게는 모든 좌석 번호를 뒤집어 보낸다. 순수 함수.
+// 좌석 회전 (D-037): 화면·승률·코치·기록이 모두 "나 = 좌석 0"을 가정하므로,
+// 서버 좌석 v인 사람에게는 좌석 s를 (s − v) mod n으로 바꿔 보낸다. 시계 방향 순서는 그대로다. 순수 함수.
 
-const swapSeat = (s: Seat): Seat => (s === 0 ? 1 : 0);
-const swapPair = <T>(p: Pair<T>): Pair<T> => [p[1], p[0]];
-const swapWinner = (w: Seat | 'split'): Seat | 'split' => (w === 'split' ? 'split' : swapSeat(w));
+export const toDisplay = (s: number, viewer: number, n: number) => (s - viewer + n) % n;
 
-export function remapResult(r: HandResult): HandResult {
+/** 배열을 회전: 결과[d] = 원래[(d + viewer) mod n] */
+export const rotateArr = <T>(arr: readonly T[], viewer: number): T[] => arr.map((_, d) => arr[(d + viewer) % arr.length]!);
+
+function rotateResult(r: MHandResult, v: number, n: number): MHandResult {
+  const d = (s: number) => toDisplay(s, v, n);
   return {
     ...r,
-    winner: swapWinner(r.winner),
-    won: swapPair(r.won),
-    deltas: swapPair(r.deltas),
-    ...(r.scores ? { scores: swapPair(r.scores) } : {}),
-    ...(r.bestFive ? { bestFive: swapPair(r.bestFive) } : {}),
+    won: rotateArr(r.won, v),
+    deltas: rotateArr(r.deltas, v),
+    winners: r.winners.map(d),
+    pots: r.pots.map((p) => ({ ...p, eligible: p.eligible.map(d), winners: p.winners.map(d) })),
+    shown: r.shown.map((x) => ({ ...x, seat: d(x.seat) })),
   };
 }
 
-export const remapLog = (log: readonly LoggedAction[]): LoggedAction[] => log.map((a) => ({ ...a, seat: swapSeat(a.seat) }));
-
-export function remapEvent(e: GameEvent): GameEvent {
+export function rotateEvent(e: MEvent, v: number, n: number): MEvent {
+  const d = (s: number) => toDisplay(s, v, n);
   switch (e.t) {
     case 'handStart':
-      return { ...e, dealer: swapSeat(e.dealer), stacks: swapPair(e.stacks) };
+      return { ...e, button: d(e.button), stacks: rotateArr(e.stacks, v), inHand: rotateArr(e.inHand, v) };
     case 'blind':
     case 'hole':
     case 'action':
     case 'betReturned':
-      return { ...e, seat: swapSeat(e.seat) };
+    case 'playerOut':
+      return { ...e, seat: d(e.seat) };
     case 'showdown':
-      return { ...e, hole: swapPair(e.hole), scores: swapPair(e.scores), bestFive: swapPair(e.bestFive) };
+      return { ...e, hands: e.hands.map((h) => ({ ...h, seat: d(h.seat) })) };
     case 'award':
-      return { ...e, winner: swapWinner(e.winner), won: swapPair(e.won), stacks: swapPair(e.stacks) };
+      return { ...e, won: rotateArr(e.won, v), stacks: rotateArr(e.stacks, v), pots: e.pots.map((p) => ({ ...p, eligible: p.eligible.map(d), winners: p.winners.map(d) })) };
     case 'handEnd':
-      return { ...e, result: remapResult(e.result) };
+      return { ...e, result: rotateResult(e.result, v, n) };
     case 'matchEnd':
-      return { ...e, winner: swapSeat(e.winner) };
+      return { ...e, winner: d(e.winner) };
     default:
       return e;
   }
 }
 
-/** viewer 좌석 기준으로: 좌석 1이면 뒤집고, 상대 홀카드는 가린다 */
-export function eventsFor(events: readonly GameEvent[], viewer: Seat): GameEvent[] {
-  return events.map((e) => {
-    const hidden: GameEvent = e.t === 'hole' && e.seat !== viewer ? { ...e, card: HIDDEN_CARD } : e;
-    return viewer === 1 ? remapEvent(hidden) : hidden;
-  });
+/** viewer 시점으로: 남의 홀카드를 가리고 좌석을 회전한다. 쇼다운 이벤트의 공개 카드는 그대로 보인다 */
+export function eventsFor(events: readonly MEvent[], viewer: number, n: number): MEvent[] {
+  return events.map((e) => rotateEvent(e.t === 'hole' && e.seat !== viewer ? { ...e, card: HIDDEN_CARD } : e, viewer, n));
 }
 
-export function remapView(v: PlayerView): PlayerView {
+export function rotateView(view: MView, v: number): MView {
+  const d = (s: number) => toDisplay(s, v, view.n);
   return {
-    ...v,
-    seat: swapSeat(v.seat),
-    dealer: swapSeat(v.dealer),
-    stacks: swapPair(v.stacks),
-    bets: swapPair(v.bets),
-    toAct: v.toAct === null ? null : swapSeat(v.toAct),
-    log: remapLog(v.log),
-    legal: v.legal ? { ...v.legal, seat: swapSeat(v.legal.seat) } : null,
+    ...view,
+    seat: d(view.seat),
+    button: d(view.button),
+    stacks: rotateArr(view.stacks, v),
+    bets: rotateArr(view.bets, v),
+    folded: rotateArr(view.folded, v),
+    inHand: rotateArr(view.inHand, v),
+    toAct: view.toAct === null ? null : d(view.toAct),
+    log: view.log.map((a) => ({ ...a, seat: d(a.seat) })),
+    legal: view.legal ? { ...view.legal, seat: d(view.legal.seat) } : null,
   };
 }
 
-/** 핸드 상태를 뒤집는다 (기록 생성용: buildHandRecord가 좌석 0을 "사람"으로 본다) */
-export function remapHandState(h: HandState): HandState {
+/** 핸드 상태 회전 (기록 생성용) */
+export function rotateHand(h: MHandState, v: number): MHandState {
+  const d = (s: number) => toDisplay(s, v, h.n);
   return {
     ...h,
-    dealer: swapSeat(h.dealer),
-    hole: swapPair(h.hole),
-    stacksStart: swapPair(h.stacksStart),
-    stacks: swapPair(h.stacks),
-    bets: swapPair(h.bets),
-    contributed: swapPair(h.contributed),
-    acted: swapPair(h.acted),
-    toAct: h.toAct === null ? null : swapSeat(h.toAct),
-    folded: h.folded === null ? null : swapSeat(h.folded),
-    log: remapLog(h.log),
-    result: h.result ? remapResult(h.result) : null,
+    button: d(h.button),
+    sbSeat: h.sbSeat === null ? null : d(h.sbSeat),
+    bbSeat: d(h.bbSeat),
+    inHand: rotateArr(h.inHand, v),
+    hole: rotateArr(h.hole, v),
+    stacksStart: rotateArr(h.stacksStart, v),
+    stacks: rotateArr(h.stacks, v),
+    bets: rotateArr(h.bets, v),
+    contributed: rotateArr(h.contributed, v),
+    folded: rotateArr(h.folded, v),
+    acted: rotateArr(h.acted, v),
+    toAct: h.toAct === null ? null : d(h.toAct),
+    log: h.log.map((a) => ({ ...a, seat: d(a.seat) })),
+    result: h.result ? rotateResult(h.result, v, h.n) : null,
   };
 }
