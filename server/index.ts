@@ -30,6 +30,7 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.ogg': 'audio/ogg',
 };
 
 const rooms = new Map<string, Room>();

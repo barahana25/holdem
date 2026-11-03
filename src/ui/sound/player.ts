@@ -17,12 +17,65 @@ function context(): { c: AudioContext; out: GainNode } | null {
     master.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') void ctx.resume();
+  loadSamples(ctx);
   return { c: ctx, out: master! };
 }
 
 /** 첫 클릭·키 입력에서 미리 열어 두면 첫 효과음이 잘리지 않는다 */
 export function unlockAudio(): void {
   context();
+}
+
+// ── 녹음 효과음 (D-047): Kenney Casino Audio (CC0) ──
+// public/sfx/*.ogg 를 처음 소리를 낼 때 한꺼번에 받아 둔다. 못 받으면(오프라인·옛 서버) 그 소리만 합성으로 떨어진다.
+const SAMPLES: Partial<Record<Exclude<SoundName, VoiceName>, { files: string[]; gain: number }>> = {
+  shuffle: { files: ['card-shuffle'], gain: 0.9 },
+  deal: { files: ['card-place-1', 'card-place-2', 'card-place-3', 'card-place-4'], gain: 0.8 },
+  flip: { files: ['card-slide-1', 'card-slide-2', 'card-slide-3', 'card-slide-4'], gain: 0.8 },
+  chip: { files: ['chip-lay-1', 'chip-lay-2', 'chip-lay-3'], gain: 1 },
+  swish: { files: ['card-shove-1', 'card-shove-2', 'card-shove-3', 'card-shove-4'], gain: 0.8 },
+  allin: { files: ['chips-handle-5'], gain: 1 },
+  collect: { files: ['chips-stack-1', 'chips-stack-2', 'chips-stack-3', 'chips-stack-4'], gain: 0.9 },
+  award: { files: ['chips-handle-1', 'chips-handle-2', 'chips-handle-3', 'chips-handle-4'], gain: 0.9 },
+};
+const samples = new Map<string, AudioBuffer | null>();
+let samplesRequested = false;
+
+/** 파일 → AudioBuffer. 실패한 파일은 null로 적어 두고 합성으로 대신한다 */
+function loadSamples(c: AudioContext): void {
+  if (samplesRequested) return;
+  samplesRequested = true;
+  const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
+  for (const spec of Object.values(SAMPLES)) {
+    for (const f of spec.files) {
+      void fetch(`${base}sfx/${f}.ogg`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((buf) => c.decodeAudioData(buf))
+        .then((audio) => samples.set(f, audio))
+        .catch(() => samples.set(f, null));
+    }
+  }
+}
+
+/** 녹음 소리를 낸다. 아직 안 받았거나 실패했으면 false → 합성으로 */
+function playSample(x: Ctx, t: number, name: Exclude<SoundName, VoiceName>): boolean {
+  const spec = SAMPLES[name];
+  if (!spec) return false;
+  const ready = spec.files.map((f) => samples.get(f)).filter((b): b is AudioBuffer => !!b);
+  if (!ready.length) return false;
+  const buf = ready[Math.floor(Math.random() * ready.length)]!;
+  const src = x.c.createBufferSource();
+  src.buffer = buf;
+  const g = x.c.createGain();
+  g.gain.value = spec.gain;
+  src.connect(g).connect(x.out);
+  src.start(t);
+  return true;
+}
+
+/** 어떤 녹음 파일이 준비됐는지 (디버그·테스트용) */
+export function sampleStatus(): Record<string, boolean> {
+  return Object.fromEntries([...samples.entries()].map(([k, v]) => [k, v !== null]));
 }
 
 function noise(c: AudioContext): AudioBuffer {
@@ -153,7 +206,7 @@ export function playSounds(names: readonly SoundName[], voice = true): void {
   for (const n of names) {
     if (isVoice(n)) {
       if (voice) speak(n);
-    } else SYNTH[n](x, t);
+    } else if (!playSample(x, t, n)) SYNTH[n](x, t);
   }
 }
 

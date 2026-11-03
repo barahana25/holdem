@@ -364,3 +364,10 @@
 - **이유**: 녹음 파일을 두지 않는 기존 원칙(D-029, 효과음도 합성) 그대로. 서버·용량 부담이 없고 기기마다 그 기기의 한국어 목소리를 쓴다. 대신 목소리 품질은 기기에 따라 다르다(윈도·안드로이드·iOS 모두 한국어 음성이 기본으로 있다).
 - **검증**: 효과음 매핑 테스트(행동마다 `[효과음, say*]`) — 테스트 219개. 브라우저에서 `speechSynthesis.speak`를 가로채 컴퓨터 대전 한 핸드 동안 "콜/체크/레이즈"가 ko-KR로 호출되는지 확인.
 - **CC0 음성 클립 조사(추가)**: 사용자가 상용 게임 사운드를 원했으나 저작권 때문에 불가. CC0 음성 클립을 찾아봤지만 Freesound CC0 검색에 "all in"·"poker dealer voice"·"fold call raise voice" 모두 음성 결과가 없었고(칩 미는 소리뿐), 한국어는 더욱 없었다. 그래서 **브라우저 음성을 그대로 쓰되 언어를 영어 기본**으로 바꿨다 — 기기에 들어 있는 영어 목소리(크롬 Google US English, Edge/iOS Natural)가 한국어 기본음(윈도 Heami)보다 훨씬 자연스럽다. 설정에 언어(English/한국어)·목소리 고르기(그 언어의 목소리 목록, 좋은 목소리가 앞에)·"🔊 들어보기"를 두었다(`voicesFor`, `voiceLang`·`voiceName` 설정). 칩·카드 효과음은 Kenney CC0 카지노 팩으로 바꿀 수 있지만 아직 안 했다(다운로드 승인 필요).
+
+## D-047 녹음 효과음: Kenney Casino Audio (CC0) (사용자 요청)
+- **배경**: 합성 효과음이 "별로"라는 피드백. 상용 게임 사운드는 저작권 때문에 못 쓰고, Kenney의 Casino Audio 팩(CC0, 50개)을 OpenGameArt 미러에서 받아 썼다. `public/sfx/`에 쓰는 25개(ogg, 약 300KB)와 라이선스 파일(`LICENSE-kenney-casino-audio.txt`)을 둔다. CC0라 출처 표기 의무는 없지만 적어 둔다.
+- **매핑**: 셔플 → card-shuffle, 딜 → card-place ×4, 뒤집기 → card-slide ×4, 칩(블라인드·콜·베팅·레이즈) → chip-lay ×3, 버리기 → card-shove ×4, 올인 → chips-handle-5, 팟 모으기 → chips-stack ×4, 팟 지급 → chips-handle ×4. 같은 소리가 반복되지 않게 후보 중 무작위. 체크(두드리기)·승패 징글·내 차례·레벨 상승·매치 결과는 합성 그대로(팩에 없다).
+- **방식**: 처음 소리를 낼 때(AudioContext를 열 때) 파일을 한꺼번에 받아 `decodeAudioData`로 메모리에 둔다(`loadSamples`). 받기 전이거나 못 받았으면(오프라인·옛 서버) 그 소리만 합성으로 떨어진다 — 효과음이 끊기는 일은 없다. 서버 MIME에 `.ogg`를 추가(다음 재시작부터; 그 전에도 octet-stream으로 받아 디코딩에는 문제없다).
+- **음성 클립 재조사**: 영어 CC0·CC BY 포커 콜 음성("all in", "call" …)은 Freesound·Pixabay·itch.io·OpenGameArt 어디에도 없었다. 선택지는 (가) 지금처럼 브라우저 음성, (나) 오픈소스 신경망 TTS(Piper, 음성 모델은 CC BY 4.0 등)로 한 번 생성해 파일로 넣기 — 설치·모델 다운로드가 필요해 사용자 승인 뒤에.
+- **검증**: 브라우저에서 한 핸드 동안 `/sfx/*.ogg` 25개가 모두 200으로 받아지고 콘솔 오류 0. 테스트 219개.
