@@ -265,6 +265,7 @@ describe('AI 코치 — 판정 규칙', () => {
     expect(brilliantReason({ ...base, kind: 'fold', equity: 0.25, equityVsRandom: 0.4 })).toBeNull();
     expect(brilliantReason({ ...base, kind: 'call', equity: 0.36, equityVsRandom: null })).toMatch(/히어로 콜/);
     expect(brilliantReason({ ...base, kind: 'call', equity: 0.6, equityVsRandom: null })).toBeNull();
+    expect(brilliantReason({ ...base, street: 'preflop', kind: 'call', equity: 0.36, equityVsRandom: null })).toBeNull();
     expect(brilliantReason({ ...base, kind: 'bet', equity: 0.2, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/블러핑/);
     expect(brilliantReason({ ...base, kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/얇은 밸류/);
     expect(brilliantReason({ ...base, street: 'flop', kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toBeNull();

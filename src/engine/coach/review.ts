@@ -72,7 +72,8 @@ export function brilliantReason(a: {
   const e = (x: number) => `${(x * 100).toFixed(0)}%`;
   if (a.kind === 'fold' && a.callAmount > 0 && a.equityVsRandom !== null && a.equityVsRandom >= 0.55 && a.equity < a.potOdds)
     return `레인지를 읽은 폴드: 아무 패나 상대로는 승률 ${e(a.equityVsRandom)}인 패지만, 상대가 이렇게 플레이한 레인지 상대로는 ${e(a.equity)}로 팟 오즈 ${e(a.potOdds)}에 못 미칩니다.`;
-  if (a.kind === 'call' && a.callAmount >= 0.5 * (a.pot - a.callAmount) && a.equity >= a.potOdds && a.equity < a.potOdds + 0.08)
+  // 히어로 콜은 플랍 이후만 (프리플랍 3BB 콜은 특별한 결정이 아니다)
+  if (a.kind === 'call' && a.street !== 'preflop' && a.callAmount >= 0.5 * (a.pot - a.callAmount) && a.equity >= a.potOdds && a.equity < a.potOdds + 0.08)
     return `히어로 콜: 큰 베팅을 팟 오즈 ${e(a.potOdds)}를 간신히 넘기는 승률 ${e(a.equity)}로 받았습니다. 접기 쉬운 자리에서 정확한 계산입니다.`;
   if ((a.kind === 'bet' || a.kind === 'raise') && a.equity < 0.3)
     return `기대값 있는 블러핑: 승률 ${e(a.equity)}로 낮지만 상대가 접을 가능성 덕분에 공격이 최선입니다.`;
