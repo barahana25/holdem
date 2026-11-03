@@ -1,27 +1,39 @@
-// 행동 음성 (D-046): "콜!", "체크", "폴드", "올인!" — 파일 없이 브라우저의 음성 합성(Web Speech API)으로 말한다.
-// 한국어 목소리가 있으면 그것을, 없으면 기본 목소리를 쓴다. 지원하지 않는 브라우저에서는 조용히 넘어간다.
-// 이름·문구(VOICE_LINES)는 sounds.ts에 (Node 테스트와 엔진 쪽 타입 검사에는 DOM이 없다)
-import { VOICE_LINES, type VoiceName } from './sounds';
+// 행동 음성 (D-046): "콜!", "Call!" — 파일 없이 브라우저의 음성 합성(Web Speech API)으로 말한다.
+// 언어(한국어/영어)와 목소리는 설정에서 고른다. 고른 게 없으면 그 언어의 좋은 목소리(Google·Natural·Premium)를 먼저 찾는다.
+// 지원하지 않는 브라우저에서는 조용히 넘어간다. 이름·문구는 sounds.ts에 (Node 테스트와 엔진 쪽 타입 검사에는 DOM이 없다)
+import { useSettings, type VoiceLang } from '../../store/settingsStore';
+import { VOICE_LINES, VOICE_LINES_EN, type VoiceName } from './sounds';
 
-let koVoice: SpeechSynthesisVoice | null | undefined;
+const LANG_TAG: Record<VoiceLang, string> = { ko: 'ko-KR', en: 'en-US' };
 
-function pickVoice(): SpeechSynthesisVoice | null {
-  if (koVoice !== undefined) return koVoice;
-  const voices = speechSynthesis.getVoices();
-  if (!voices.length) return null; // 아직 목록이 안 왔다 — 다음에 다시 찾는다
-  koVoice = voices.find((v) => /^ko/i.test(v.lang) && /google|natural|premium/i.test(v.name)) ?? voices.find((v) => /^ko/i.test(v.lang)) ?? null;
-  return koVoice;
+/** 그 언어의 목소리 목록 (설정 화면용). 목록이 아직 안 왔으면 빈 배열 — voiceschanged 뒤 다시 부른다 */
+export function voicesFor(lang: VoiceLang): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const prefix = lang === 'ko' ? /^ko/i : /^en/i;
+  const quality = (v: SpeechSynthesisVoice) => (/google|natural|premium|enhanced|neural/i.test(v.name) ? 0 : 1);
+  return speechSynthesis
+    .getVoices()
+    .filter((v) => prefix.test(v.lang))
+    .sort((a, b) => quality(a) - quality(b) || a.name.localeCompare(b.name));
 }
 
+function pickVoice(lang: VoiceLang, wanted: string | null): SpeechSynthesisVoice | null {
+  const list = voicesFor(lang);
+  if (!list.length) return null;
+  return (wanted && list.find((v) => v.name === wanted)) || list[0] || null;
+}
+
+/** 문구 하나를 말한다. 설정의 언어·목소리를 따른다 */
 export function speak(name: VoiceName): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
-    const u = new SpeechSynthesisUtterance(VOICE_LINES[name]);
-    u.lang = 'ko-KR';
-    u.rate = 1.15;
-    u.pitch = name === 'sayAllin' ? 1.15 : 1;
+    const { voiceLang, voiceName } = useSettings.getState();
+    const u = new SpeechSynthesisUtterance((voiceLang === 'en' ? VOICE_LINES_EN : VOICE_LINES)[name]);
+    u.lang = LANG_TAG[voiceLang];
+    u.rate = voiceLang === 'en' ? 1.05 : 1.15;
+    u.pitch = name === 'sayAllin' ? 1.1 : 1;
     u.volume = 1;
-    const v = pickVoice();
+    const v = pickVoice(voiceLang, voiceName);
     if (v) {
       try {
         u.voice = v;

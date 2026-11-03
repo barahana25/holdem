@@ -6,6 +6,8 @@ import { DEFAULT_BLIND_LEVELS, type MatchConfig } from '../engine/game';
 export type { Difficulty };
 export type EquityMode = 'player' | 'spectator';
 
+export type VoiceLang = 'ko' | 'en';
+
 export interface Settings {
   difficulty: Difficulty;
   /** 시작 블라인드 = DEFAULT_BLIND_LEVELS[startLevel] */
@@ -28,6 +30,10 @@ export interface Settings {
   sound: boolean;
   /** 행동 음성: 콜·체크·폴드·올인을 말로 (D-046) */
   voice: boolean;
+  /** 음성 언어. 영어 목소리가 대체로 더 자연스럽다 */
+  voiceLang: VoiceLang;
+  /** 고른 목소리 이름 (null = 그 언어의 가장 좋은 목소리) */
+  voiceName: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -45,6 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoMuck: true,
   sound: true,
   voice: true,
+  voiceLang: 'en',
+  voiceName: null,
 };
 
 interface SettingsStore extends Settings {

@@ -1,6 +1,40 @@
+import { useEffect, useState } from 'react';
 import { DEFAULT_BLIND_LEVELS } from '../../engine/game';
-import { type Difficulty, type EquityMode, useSettings } from '../../store/settingsStore';
+import { type Difficulty, type EquityMode, useSettings, type VoiceLang } from '../../store/settingsStore';
 import { won } from '../format';
+import { speak, voicesFor } from '../sound/voice';
+
+/** 행동 음성 설정 (D-046): 언어·목소리 고르기 + 들어보기 */
+function VoiceSettings() {
+  const s = useSettings();
+  const [voices, setVoices] = useState(() => voicesFor(s.voiceLang));
+  useEffect(() => {
+    const refresh = () => setVoices(voicesFor(s.voiceLang));
+    refresh();
+    // 목소리 목록은 늦게 올 수 있다 (voiceschanged). 이벤트를 지원하지 않는 환경이면 처음 한 번만
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof speechSynthesis.addEventListener === 'function') {
+      speechSynthesis.addEventListener('voiceschanged', refresh);
+      return () => speechSynthesis.removeEventListener('voiceschanged', refresh);
+    }
+  }, [s.voiceLang]);
+  const disabled = !s.sound || !s.voice;
+  return (
+    <div className="voice-settings">
+      <Segmented<VoiceLang> value={s.voiceLang} onChange={(voiceLang) => s.update({ voiceLang, voiceName: null })} options={[{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }]} />
+      <select value={s.voiceName ?? ''} disabled={disabled || voices.length === 0} onChange={(e) => s.update({ voiceName: e.target.value || null })} aria-label="목소리">
+        <option value="">{voices.length ? '자동 (가장 좋은 목소리)' : '이 기기에는 목소리가 없습니다'}</option>
+        {voices.map((v) => (
+          <option key={v.name} value={v.name}>
+            {v.name}
+          </option>
+        ))}
+      </select>
+      <button className="chip-btn" disabled={disabled} onClick={() => speak('sayAllin')}>
+        🔊 들어보기
+      </button>
+    </div>
+  );
+}
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -88,11 +122,14 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
-        <Row label="행동 음성" hint="콜·체크·폴드·레이즈·올인을 말로 외칩니다 (브라우저 음성 합성, 효과음이 켜져 있을 때)">
+        <Row label="행동 음성" hint="콜·체크·폴드·레이즈·올인을 말로 외칩니다 (브라우저 음성 합성, 효과음이 켜져 있을 때). 영어 목소리가 대체로 더 자연스럽습니다">
           <label className="switch">
             <input type="checkbox" checked={s.voice} disabled={!s.sound} onChange={(e) => s.update({ voice: e.target.checked })} />
             <span />
           </label>
+        </Row>
+        <Row label="음성 언어·목소리" hint="기기에 설치된 목소리 중에서 고릅니다. 크롬의 Google 음성, Edge·iOS의 Natural 음성이 좋습니다">
+          <VoiceSettings />
         </Row>
         <Row label="AI 코치 피드백" hint="핸드가 끝나면 내 결정을 평가해 점수와 한 줄 조언을 보여줍니다">
           <label className="switch">

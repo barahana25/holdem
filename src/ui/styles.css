@@ -603,6 +603,9 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .reaction-bubble { font-size: 34px; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5)); }
 .pre-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 4px; }
 .pre-btn { display: inline-flex; gap: 6px; align-items: center; font-size: 14.5px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+/* 음성 설정 (D-046) */
+.voice-settings { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.voice-settings select { max-width: 260px; }
 /* 졌을 때 잠깐 뜨는 카드 공개 버튼 (D-043) */
 .show-btn { border-color: var(--gold); color: var(--gold); animation: turn-pulse 1.4s ease-in-out infinite; }
 /* 코치 전체 평가·다시 볼 결정 (D-043) */

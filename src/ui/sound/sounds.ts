@@ -10,6 +10,8 @@ export const VOICE_LINES = {
   sayAllin: '올인!',
 } as const;
 export type VoiceName = keyof typeof VOICE_LINES;
+/** 영어 문구 (설정에서 영어를 고르면) */
+export const VOICE_LINES_EN: Record<VoiceName, string> = { sayCall: 'Call', sayCheck: 'Check', sayFold: 'Fold', sayBet: 'Bet', sayRaise: 'Raise', sayAllin: 'All in!' };
 export const isVoice = (name: string): name is VoiceName => name in VOICE_LINES;
 
 // 연출 단계 → 효과음 이름 (순수 함수, Node에서 테스트). 실제 합성은 player.ts (D-029)
