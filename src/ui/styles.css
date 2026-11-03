@@ -345,9 +345,9 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .decision.verdict-bg-inaccuracy { border-left-color: var(--gold); }
 .decision.verdict-bg-mistake { border-left-color: var(--ai); }
 .decision.verdict-bg-blunder { border-left-color: #c43a3a; }
-.decision-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-size: 13px; }
-.d-street { color: var(--gold); font-size: 12px; min-width: 44px; }
-.d-action { font-weight: 700; }
+.decision-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-size: 13px; }
+.d-street { color: var(--gold); font-size: 12px; white-space: nowrap; }
+.d-action { font-weight: 700; white-space: nowrap; }
 .d-loss { margin-left: auto; color: #e6a3a3; font-variant-numeric: tabular-nums; font-size: 12.5px; }
 .d-caret { color: var(--muted); font-size: 11px; }
 .d-note { font-size: 12.5px; color: var(--text-2); line-height: 1.45; margin-top: 4px; }

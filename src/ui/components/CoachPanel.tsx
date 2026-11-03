@@ -102,7 +102,6 @@ export function DecisionRow({ d, defaultOpen = false }: { d: DecisionReview; def
         <span className="d-street">{STREET_NAME[d.street]}</span>
         <span className="d-action">{d.takenLabel}</span>
         <VerdictChip verdict={d.verdict} />
-        {!d.isBest && <span className="d-best">최선 {d.bestLabel}</span>}
         <span className="d-loss">{d.lossBB >= 0.05 ? `−${d.lossBB.toFixed(1)}BB` : ''}</span>
         <span className="d-caret">{open ? '▾' : '▸'}</span>
       </button>
