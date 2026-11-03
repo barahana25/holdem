@@ -1,0 +1,69 @@
+import { blindsFor } from '../../engine/game';
+import { useGame } from '../../store/gameStore';
+import { ActionBar } from '../components/ActionBar';
+import { ActionLog } from '../components/ActionLog';
+import { EquityPanel } from '../components/EquityPanel';
+import { Table } from '../components/Table';
+import { won } from '../format';
+
+function MatchInfo() {
+  const match = useGame((s) => s.match);
+  const v = useGame((s) => s.visual);
+  if (!match || v.handNo === 0) return <div className="match-info muted">1대1 텍사스 홀덤 · 시작 칩 50,000</div>;
+  const per = match.config.handsPerLevel;
+  const next = per ? blindsFor(match.config, (Math.floor((v.handNo - 1) / per) + 1) * per + 1) : null;
+  const left = per ? per - ((v.handNo - 1) % per) : null;
+  return (
+    <div className="match-info">
+      <span>핸드 #{v.handNo}</span>
+      <span>
+        블라인드 <b>{won(v.sb)} / {won(v.bb)}</b>
+      </span>
+      {next && next.bb !== v.bb && left !== null && (
+        <span className="muted">
+          {left}핸드 후 {won(next.sb)}/{won(next.bb)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function MatchOverOverlay() {
+  const phase = useGame((s) => s.phase);
+  const v = useGame((s) => s.visual);
+  const newMatch = useGame((s) => s.newMatch);
+  if (phase !== 'matchOver' || v.matchWinner === null) return null;
+  const win = v.matchWinner === 0;
+  return (
+    <div className="overlay">
+      <div className={`overlay-card ${win ? 'win' : 'lose'}`}>
+        <div className="ov-title">{win ? '게임 승리!' : '게임 패배'}</div>
+        <div className="ov-sub">
+          {win ? '컴퓨터의 칩을 모두 가져왔습니다' : '칩을 모두 잃었습니다'} · {v.handNo}핸드
+        </div>
+        <button className="btn primary big" onClick={() => newMatch()}>
+          새 게임 <kbd>Space</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function TableScreen({ active }: { active: boolean }) {
+  return (
+    <div className="table-screen">
+      <div className="table-col">
+        <MatchInfo />
+        <div className="table-wrap">
+          <Table />
+          <MatchOverOverlay />
+        </div>
+        <ActionBar active={active} />
+      </div>
+      <aside className="side-col">
+        <EquityPanel />
+        <ActionLog />
+      </aside>
+    </div>
+  );
+}

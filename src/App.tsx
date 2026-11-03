@@ -1,11 +1,43 @@
-// 0단계 자리표시 화면. 4단계에서 테이블 UI로 교체한다.
+import { useState } from 'react';
+import { SettingsScreen } from './ui/screens/SettingsScreen';
+import { TableScreen } from './ui/screens/TableScreen';
+
+// 화면 전환은 탭 상태로 (D-017). 테이블은 숨겨도 언마운트하지 않아 게임이 그대로 이어진다.
+type Tab = 'table' | 'stats' | 'replay' | 'settings';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'table', label: '테이블' },
+  { id: 'stats', label: '통계' },
+  { id: 'replay', label: '리플레이' },
+  { id: 'settings', label: '설정' },
+];
+
 export default function App() {
+  const [tab, setTab] = useState<Tab>('table');
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0b3d2e', color: '#f2efe6', fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ textAlign: 'center' }}>
-        <h1 style={{ margin: 0 }}>Hold'em Lab</h1>
-        <p style={{ opacity: 0.7 }}>0단계: 프로젝트 골격. 설계는 docs/architecture.md 참고.</p>
-      </div>
-    </main>
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark">♠</span> Hold'em Lab
+        </div>
+        <nav className="tabs">
+          {TABS.map((t) => (
+            <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main>
+        <div hidden={tab !== 'table'}>
+          <TableScreen active={tab === 'table'} />
+        </div>
+        {tab === 'settings' && <SettingsScreen />}
+        {(tab === 'stats' || tab === 'replay') && (
+          <div className="placeholder panel">
+            {tab === 'stats' ? '통계' : '리플레이'} 화면은 6단계에서 구현합니다.
+          </div>
+        )}
+      </main>
+    </div>
   );
 }

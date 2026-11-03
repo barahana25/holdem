@@ -1,0 +1,108 @@
+import { create } from 'zustand';
+import type { Card } from '../engine/cards';
+import type { Street } from '../engine/game';
+import { equityClient, type EquityJob } from '../services/equityClient';
+import type { EquityMode } from './settingsStore';
+
+// 스트리트별 승률 (사람 기준). 몬테카를로 중간값은 수렴 그래프용으로 모두 남긴다 (D-022)
+
+export interface EquityPoint {
+  street: Street;
+  win: number;
+  tie: number;
+  lose: number;
+  equity: number;
+  halfWidth: number;
+  n: number;
+  exhaustive: boolean;
+  elapsedMs: number;
+}
+
+export interface TrajectoryPoint {
+  n: number;
+  equity: number;
+  lo: number;
+  hi: number;
+}
+
+interface EquityStore {
+  handNo: number;
+  mode: EquityMode;
+  byStreet: EquityPoint[];
+  live: { street: Street; progress: number; trajectory: TrajectoryPoint[]; latest: EquityPoint | null } | null;
+  reset(handNo: number, mode: EquityMode): void;
+  request(args: { handNo: number; street: Street; mode: EquityMode; hero: Card[]; villain: Card[]; board: Card[]; iterations: number }): void;
+}
+
+let job: EquityJob | null = null;
+
+type RequestArgs = Parameters<EquityStore['request']>[0];
+/** 같은 핸드 안의 요청은 취소하지 않고 순서대로 계산한다 (올인 런아웃에서 플랍·턴·리버가 한꺼번에 공개될 때) */
+const pending: RequestArgs[] = [];
+
+export const useEquity = create<EquityStore>()((set, get) => {
+  function runNext() {
+    if (job) return;
+    const next = pending.shift();
+    if (!next) return;
+    const { handNo, street, mode, hero, villain, board, iterations } = next;
+    set({ mode, live: { street, progress: 0, trajectory: [], latest: null } });
+
+    const current = equityClient.start(
+      {
+        mode: mode === 'spectator' ? 'exact' : 'player',
+        hero,
+        villain: mode === 'spectator' ? villain : undefined,
+        board,
+        maxIterations: iterations,
+        seed: `eq/${handNo}/${street}`,
+      },
+      (p) => {
+        if (get().handNo !== handNo) return;
+        const point: EquityPoint = {
+          street, win: p.win, tie: p.tie, lose: p.lose, equity: p.equity,
+          halfWidth: p.halfWidth, n: p.n, exhaustive: p.exhaustive, elapsedMs: p.elapsedMs,
+        };
+        set((s) => ({
+          live: {
+            street,
+            progress: p.progress,
+            latest: point,
+            trajectory: p.exhaustive
+              ? s.live?.trajectory ?? []
+              : [...(s.live?.trajectory ?? []), { n: p.n, equity: p.equity, lo: p.equity - p.halfWidth, hi: p.equity + p.halfWidth }],
+          },
+          byStreet: p.done ? [...s.byStreet.filter((b) => b.street !== street), point] : s.byStreet,
+        }));
+      },
+    );
+    job = current;
+    // 끝나거나(결과) 취소되면(null) 다음 요청으로
+    void current.result.finally(() => {
+      if (job === current) {
+        job = null;
+        runNext();
+      }
+    });
+  }
+
+  return {
+    handNo: 0,
+    mode: 'player',
+    byStreet: [],
+    live: null,
+
+    reset(handNo, mode) {
+      pending.length = 0;
+      job?.cancel();
+      job = null;
+      set({ handNo, mode, byStreet: [], live: null });
+    },
+
+    request(args) {
+      if (get().handNo !== args.handNo) get().reset(args.handNo, args.mode);
+      pending.push(args);
+      runNext();
+    },
+  };
+});

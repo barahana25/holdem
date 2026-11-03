@@ -1,0 +1,64 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { DEFAULT_BLIND_LEVELS, type MatchConfig } from '../engine/game';
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export type EquityMode = 'player' | 'spectator';
+
+export interface Settings {
+  difficulty: Difficulty;
+  /** 시작 블라인드 = DEFAULT_BLIND_LEVELS[startLevel] */
+  startLevel: number;
+  blindIncrease: boolean;
+  handsPerLevel: number;
+  /** player = 상대 패 모름(몬테카를로), spectator = 양쪽 공개(완전 탐색) */
+  equityMode: EquityMode;
+  mcIterations: number;
+  /** 0 = 애니메이션 끔 */
+  animSpeed: number;
+  autoNextHand: boolean;
+  showAiDebug: boolean;
+  sound: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  difficulty: 'normal',
+  startLevel: 0,
+  blindIncrease: true,
+  handsPerLevel: 10,
+  equityMode: 'player',
+  mcIterations: 200_000,
+  animSpeed: 1,
+  autoNextHand: false,
+  showAiDebug: false,
+  sound: true,
+};
+
+interface SettingsStore extends Settings {
+  update(patch: Partial<Settings>): void;
+  reset(): void;
+}
+
+export const useSettings = create<SettingsStore>()(
+  persist(
+    (set) => ({
+      ...DEFAULT_SETTINGS,
+      update: (patch) => set(patch),
+      reset: () => set(DEFAULT_SETTINGS),
+    }),
+    { name: 'holdem-settings', version: 1 },
+  ),
+);
+
+export function matchConfigFrom(s: Settings): MatchConfig {
+  return {
+    startingStack: 50_000,
+    blindLevels: DEFAULT_BLIND_LEVELS.slice(s.startLevel),
+    handsPerLevel: s.blindIncrease ? s.handsPerLevel : null,
+  };
+}
+
+/** 애니메이션 시간(ms)에 속도 설정을 반영 */
+export function scaled(ms: number, speed: number): number {
+  return speed <= 0 ? 0 : ms / speed;
+}
