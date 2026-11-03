@@ -13,9 +13,16 @@ export function ActionBar({ active }: { active: boolean }) {
   const act = useGame((s) => s.act);
   const nextHand = useGame((s) => s.nextHand);
   const newMatch = useGame((s) => s.newMatch);
+  const online = useGame((s) => s.online);
+  const view = useGame((s) => s.onlineView);
 
-  const hand = match?.hand ?? null;
-  const legal = phase === 'human' && hand && !hand.result ? getLegalActions(hand) : null;
+  // 로컬(엔진 상태) 또는 온라인(서버가 보낸 내 시점)에서 같은 모양으로 꺼낸다
+  const hand = useMemo(() => {
+    if (view) return { bets: view.bets, pot: view.pot, bb: view.bb, street: view.street, log: view.log, legal: view.legal };
+    const h = match?.hand;
+    return h && !h.result ? { bets: h.bets, pot: h.pot, bb: h.bb, street: h.street, log: h.log, legal: getLegalActions(h) } : null;
+  }, [view, match]);
+  const legal = phase === 'human' && hand ? hand.legal : null;
 
   // 레이즈 프리셋: 팟 크기 기준 (콜한 뒤의 팟에 대한 비율만큼 더 올림)
   const presets = useMemo(() => {
@@ -49,7 +56,7 @@ export function ActionBar({ active }: { active: boolean }) {
       a: () => legal?.canAllIn && act({ type: 'allin' }),
       ArrowRight: () => legal?.canRaise && setRaiseTo((x) => Math.min(x + step, maxTo)),
       ArrowLeft: () => legal?.canRaise && setRaiseTo((x) => Math.max(x - step, minTo)),
-      ' ': () => (phase === 'handOver' ? nextHand() : phase === 'matchOver' || phase === 'idle' ? newMatch() : undefined),
+      ' ': () => (phase === 'handOver' ? nextHand() : phase === 'matchOver' ? (online ? nextHand() : newMatch()) : phase === 'idle' && !online ? newMatch() : undefined),
     },
     active,
   );
@@ -57,27 +64,25 @@ export function ActionBar({ active }: { active: boolean }) {
   if (phase === 'idle') {
     return (
       <div className="action-bar center">
-        <button className="btn primary big" onClick={() => newMatch()}>
-          게임 시작 <kbd>Space</kbd>
-        </button>
+        {online ? (
+          <span className="muted">{online.status === 'waiting' ? '상대를 기다리는 중…' : online.error ?? '대기 중'}</span>
+        ) : (
+          <button className="btn primary big" onClick={() => newMatch()}>
+            게임 시작 <kbd>Space</kbd>
+          </button>
+        )}
       </div>
     );
   }
-  if (phase === 'matchOver') {
+  if (phase === 'matchOver' || phase === 'handOver') {
+    const label = phase === 'matchOver' ? (online ? '재대결' : '새 게임') : '다음 핸드';
+    const waitingOpp = online?.ready[0] && !online.ready[1];
     return (
       <div className="action-bar center">
-        <button className="btn primary big" onClick={() => newMatch()}>
-          새 게임 <kbd>Space</kbd>
+        <button className="btn primary big" disabled={!!online?.ready[0]} onClick={() => (phase === 'handOver' || online ? nextHand() : newMatch())}>
+          {label} <kbd>Space</kbd>
         </button>
-      </div>
-    );
-  }
-  if (phase === 'handOver') {
-    return (
-      <div className="action-bar center">
-        <button className="btn primary big" onClick={nextHand}>
-          다음 핸드 <kbd>Space</kbd>
-        </button>
+        {waitingOpp && <span className="muted small">상대 준비 기다리는 중…</span>}
       </div>
     );
   }
@@ -126,7 +131,7 @@ export function ActionBar({ active }: { active: boolean }) {
           ))}
         </div>
       </div>
-      {disabled && <div className="ab-wait">{phase === 'ai' ? '컴퓨터가 생각 중…' : '진행 중…'}</div>}
+      {disabled && <div className="ab-wait">{phase === 'ai' ? `${online ? online.opponent || '상대' : '컴퓨터'}가 생각 중…` : '진행 중…'}</div>}
     </div>
   );
 }

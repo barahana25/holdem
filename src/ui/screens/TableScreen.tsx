@@ -25,7 +25,23 @@ function DebugToggle() {
 function MatchInfo() {
   const match = useGame((s) => s.match);
   const v = useGame((s) => s.visual);
+  const online = useGame((s) => s.online);
   const difficulty = useSettings((s) => s.difficulty);
+  if (online) {
+    return (
+      <div className="match-info">
+        <span>🌐 {online.opponent ? `vs ${online.opponent}` : '온라인'}</span>
+        {v.handNo > 0 && <span>핸드 #{v.handNo}</span>}
+        {v.handNo > 0 && (
+          <span>
+            블라인드 <b>{won(v.sb)} / {won(v.bb)}</b>
+          </span>
+        )}
+        <span className="muted">방 {online.roomId}</span>
+        <span className="spacer" />
+      </div>
+    );
+  }
   if (!match || v.handNo === 0)
     return (
       <div className="match-info">
@@ -58,18 +74,27 @@ function MatchOverOverlay() {
   const phase = useGame((s) => s.phase);
   const v = useGame((s) => s.visual);
   const newMatch = useGame((s) => s.newMatch);
+  const nextHand = useGame((s) => s.nextHand);
+  const online = useGame((s) => s.online);
   if (phase !== 'matchOver' || v.matchWinner === null) return null;
   const win = v.matchWinner === 0;
+  const opp = online ? online.opponent || '상대' : '컴퓨터';
   return (
     <div className="overlay">
       <div className={`overlay-card ${win ? 'win' : 'lose'}`}>
         <div className="ov-title">{win ? '게임 승리!' : '게임 패배'}</div>
         <div className="ov-sub">
-          {win ? '컴퓨터의 칩을 모두 가져왔습니다' : '칩을 모두 잃었습니다'} · {v.handNo}핸드
+          {win ? `${opp}의 칩을 모두 가져왔습니다` : '칩을 모두 잃었습니다'} · {v.handNo}핸드
         </div>
-        <button className="btn primary big" onClick={() => newMatch()}>
-          새 게임 <kbd>Space</kbd>
-        </button>
+        {online ? (
+          <button className="btn primary big" disabled={online.ready[0]} onClick={nextHand}>
+            {online.ready[0] ? '상대 기다리는 중…' : '재대결'} <kbd>Space</kbd>
+          </button>
+        ) : (
+          <button className="btn primary big" onClick={() => newMatch()}>
+            새 게임 <kbd>Space</kbd>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -79,6 +104,7 @@ export function TableScreen({ active }: { active: boolean }) {
   const visual = useGame((s) => s.visual);
   const thinking = useGame((s) => s.thinking);
   const phase = useGame((s) => s.phase);
+  const online = useGame((s) => s.online);
   const sound = useSettings((s) => s.sound);
   // 브라우저는 사용자 입력 전엔 소리를 막는다. 첫 클릭·키 입력에서 AudioContext를 열어 둔다
   useEffect(() => {
@@ -96,7 +122,7 @@ export function TableScreen({ active }: { active: boolean }) {
       <div className="table-col">
         <MatchInfo />
         <div className="table-wrap">
-          <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} />
+          <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} oppName={online ? online.opponent || '상대' : undefined} />
           <MatchOverOverlay />
         </div>
         <ActionBar active={active} />
@@ -104,8 +130,8 @@ export function TableScreen({ active }: { active: boolean }) {
       <aside className="side-col">
         <EquityPanel />
         <CoachPanel />
-        <AIDebugPanel />
-        <ActionLog log={visual.log} />
+        {!online && <AIDebugPanel />}
+        <ActionLog log={visual.log} oppLabel={online ? (online.opponent || '상대').slice(0, 4) : 'AI'} />
       </aside>
     </div>
   );

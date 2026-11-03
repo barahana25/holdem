@@ -176,7 +176,7 @@ function useToast(v: VisualState): { key: string; text: string; sub?: string } |
   return toast;
 }
 
-function SeatPanel({ seat, v, thinking, turn = false }: { seat: Seat; v: VisualState; thinking: boolean; turn?: boolean }) {
+function SeatPanel({ seat, v, thinking, turn = false, name }: { seat: Seat; v: VisualState; thinking: boolean; turn?: boolean; name?: string }) {
   const pos = SEAT_PANEL[seat];
   const badge = v.badges[seat];
   const hole = v.cards.filter((c) => c.loc.at === 'hole' && c.loc.seat === seat && c.faceUp).map((c) => c.card);
@@ -187,11 +187,11 @@ function SeatPanel({ seat, v, thinking, turn = false }: { seat: Seat; v: VisualS
   return (
     <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}${turn ? ' turn' : ''}`} style={{ left: pos.x, top: pos.y }}>
       <div className="avatar">
-        {seat === 0 ? '나' : 'AI'}
+        {seat === 0 ? '나' : name ? name.slice(0, 2) : 'AI'}
         {thinking && <span className="think-ring" />}
       </div>
       <div className="seat-info">
-        <div className="seat-name">{seat === 0 ? '플레이어' : '컴퓨터'}</div>
+        <div className="seat-name">{seat === 0 ? '플레이어' : name ?? '컴퓨터'}</div>
         <div className="seat-stack">
           <AnimatedNumber value={v.stacks[seat]} />
         </div>
@@ -220,7 +220,7 @@ function SeatPanel({ seat, v, thinking, turn = false }: { seat: Seat; v: VisualS
   );
 }
 
-function ResultBanner({ v }: { v: VisualState }) {
+function ResultBanner({ v, oppName = '컴퓨터' }: { v: VisualState; oppName?: string }) {
   const r = v.result;
   if (!r) return null;
   let title: string;
@@ -229,8 +229,8 @@ function ResultBanner({ v }: { v: VisualState }) {
     title = '무승부 (찹)';
     if (r.scores) detail = handName(r.scores[0]);
   } else {
-    title = r.winner === 0 ? '승리!' : '컴퓨터 승리';
-    if (r.endedBy === 'fold') detail = `${r.winner === 0 ? '컴퓨터' : '플레이어'} 폴드`;
+    title = r.winner === 0 ? '승리!' : `${oppName} 승리`;
+    if (r.endedBy === 'fold') detail = `${r.winner === 0 ? oppName : '플레이어'} 폴드`;
     else if (r.scores) detail = describeScore(r.scores[r.winner]);
   }
   const delta = r.deltas[0];
@@ -249,7 +249,7 @@ function ResultBanner({ v }: { v: VisualState }) {
 }
 
 /** 화면 상태(visual)만 받아 그린다. 게임 화면과 리플레이 화면이 같이 쓴다. turn = 지금 행동할 좌석(강조) */
-export function Table({ visual: v, thinking = null, turn = null }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null }) {
+export function Table({ visual: v, thinking = null, turn = null, oppName }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null; oppName?: string }) {
   const speed = useSettings((s) => s.animSpeed);
   const toast = useToast(v);
 
@@ -299,9 +299,9 @@ export function Table({ visual: v, thinking = null, turn = null }: { visual: Vis
           </motion.div>
         )}
       </AnimatePresence>
-      <SeatPanel seat={1} v={v} thinking={thinking === 1} turn={turn === 1} />
+      <SeatPanel seat={1} v={v} thinking={thinking === 1} turn={turn === 1} name={oppName} />
       <SeatPanel seat={0} v={v} thinking={false} turn={turn === 0} />
-      <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} />}</AnimatePresence>
+      <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} oppName={oppName} />}</AnimatePresence>
     </Stage>
   );
 }

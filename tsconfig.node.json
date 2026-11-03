@@ -2,5 +2,5 @@
   // 테스트·벤치마크·헤드리스 스크립트 (Node에서 실행)
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2022"], "types": ["node"] },
-  "include": ["vite.config.ts", "tests", "bench", "scripts"]
+  "include": ["vite.config.ts", "tests", "bench", "scripts", "server"]
 }

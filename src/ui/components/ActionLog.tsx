@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { LogEntry } from '../director/visual';
 
-export function ActionLog({ log, title = '행동 로그' }: { log: LogEntry[]; title?: string }) {
+export function ActionLog({ log, title = '행동 로그', oppLabel = 'AI' }: { log: LogEntry[]; title?: string; oppLabel?: string }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // 로그 상자 안에서만 스크롤한다. scrollIntoView는 조상(문서)까지 움직여 좁은 화면에서 페이지가 로그 쪽으로 끌려 내려갔다 (D-030)
@@ -23,7 +23,7 @@ export function ActionLog({ log, title = '행동 로그' }: { log: LogEntry[]; t
             </div>
           ) : (
             <div key={i} className={`log-act tone-${e.tone}`}>
-              <span className={`who who-${e.seat}`}>{e.seat === 0 ? '나' : 'AI'}</span>
+              <span className={`who who-${e.seat}`}>{e.seat === 0 ? '나' : oppLabel}</span>
               {e.text}
             </div>
           ),

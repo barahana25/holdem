@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 // 탭 전환 상태. 코치 화면의 "리플레이에서 보기"처럼 다른 화면이 탭을 바꾸고 선택을 넘길 때 쓴다.
 
-export type Tab = 'table' | 'coach' | 'stats' | 'replay' | 'settings';
+export type Tab = 'table' | 'online' | 'coach' | 'stats' | 'replay' | 'settings';
 
 interface NavStore {
   tab: Tab;

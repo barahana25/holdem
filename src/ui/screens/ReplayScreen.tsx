@@ -226,7 +226,7 @@ export function ReplayScreen({ active }: { active: boolean }) {
               <button key={m.id} className={m.id === currentMatch ? 'on' : ''} onClick={() => { setMatchId(m.id); setHandId(null); }}>
                 <span>{fmtDate(m.startedAt)}</span>
                 <span className={`res res-${m.result}`}>{RESULT_TEXT[m.result]}</span>
-                <span className="muted">{DIFFICULTY[m.difficulty].label} · {m.handsPlayed}핸드</span>
+                <span className="muted">{m.difficulty === 'human' ? `vs ${m.opponentName ?? '사람'}` : DIFFICULTY[m.difficulty].label} · {m.handsPlayed}핸드</span>
               </button>
             ))}
           </div>

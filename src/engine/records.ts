@@ -32,7 +32,9 @@ export interface MatchRecord {
   startedAt: number;
   endedAt: number | null;
   seed: string;
-  difficulty: 'easy' | 'normal' | 'hard';
+  /** AI 난이도. 온라인 사람 상대는 'human' (D-034) */
+  difficulty: 'easy' | 'normal' | 'hard' | 'human';
+  opponentName?: string;
   config: MatchConfig;
   result: MatchResult;
   handsPlayed: number;

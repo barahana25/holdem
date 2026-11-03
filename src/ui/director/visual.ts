@@ -287,7 +287,9 @@ function applyEvent(v: VisualState, e: GameEvent, id: (p: string) => string): Vi
       v.cards = v.cards.map((c) => {
         if (c.loc.at !== 'hole' && c.loc.at !== 'board') return c;
         const inWinnerHand = c.loc.at === 'board' || winners.includes(c.loc.seat);
-        return { ...c, faceUp: true, highlight: inWinnerHand && best.has(c.card), dim: !(inWinnerHand && best.has(c.card)) };
+        // 온라인에서는 상대 홀카드가 가려진 값(HIDDEN_CARD)으로 놓여 있다가 쇼다운 이벤트의 카드로 바뀐다
+        const card = c.loc.at === 'hole' ? e.hole[c.loc.seat][c.loc.index] ?? c.card : c.card;
+        return { ...c, card, faceUp: true, highlight: inWinnerHand && best.has(card), dim: !(inWinnerHand && best.has(card)) };
       });
       v.showdown = { scores: e.scores, bestFive: e.bestFive };
       v.street = 'showdown';

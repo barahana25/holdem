@@ -469,3 +469,16 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .guide-just { color: var(--text-2); }
 .guide-summary { display: flex; gap: 14px; align-items: center; }
 .guide-counts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-size: 12.5px; }
+
+/* ── 온라인 로비 ── */
+.lobby { max-width: 560px; }
+.field { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
+.field input, .code-input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.code-input { width: 110px; text-transform: uppercase; letter-spacing: 0.15em; font-family: ui-monospace, monospace; }
+.lobby-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 12px; }
+.room-code { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
+.room-code b { font-size: 26px; letter-spacing: 0.2em; font-family: ui-monospace, monospace; color: var(--gold); }
+.players { display: flex; gap: 10px; margin-bottom: 12px; }
+.player { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; }
+.player.empty { color: var(--muted); font-weight: 400; border-style: dashed; }
+.neg.small { font-size: 12.5px; }
