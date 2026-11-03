@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { Area, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Street } from '../../engine/game';
 import { useEquity } from '../../store/equityStore';
+import { useGame } from '../../store/gameStore';
 import { useSettings } from '../../store/settingsStore';
 import { pct, STREET_NAME } from '../format';
 
@@ -43,6 +44,7 @@ function Gauge() {
 }
 
 function ConvergenceChart() {
+  const opp = useGame((s) => (s.online ? s.online.opponent || '상대' : '컴퓨터'));
   const live = useEquity((s) => s.live);
   const data = (live?.trajectory ?? []).map((d) => ({ n: d.n, equity: d.equity * 100, band: [d.lo * 100, d.hi * 100] as [number, number] }));
   if (data.length < 2) return null;
@@ -91,9 +93,9 @@ function StreetChart() {
           <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: AXIS, fontSize: 10 }} tickFormatter={(x: number) => `${x}%`} stroke={GRID} width={40} />
           <Tooltip
             contentStyle={{ background: '#101814', border: '1px solid #2c3a33', borderRadius: 6, fontSize: 12 }}
-            formatter={(value, name) => [value === null ? '-' : `${Number(value).toFixed(1)}%`, name === 'me' ? '나' : '컴퓨터']}
+            formatter={(value, name) => [value === null ? '-' : `${Number(value).toFixed(1)}%`, name === 'me' ? '나' : opp]}
           />
-          <Legend formatter={(v) => (v === 'me' ? '나' : '컴퓨터')} wrapperStyle={{ fontSize: 11, color: AXIS }} iconType="plainline" />
+          <Legend formatter={(v) => (v === 'me' ? '나' : opp)} wrapperStyle={{ fontSize: 11, color: AXIS }} iconType="plainline" />
           <Line dataKey="me" stroke={ME} strokeWidth={2} dot={{ r: 4, fill: ME, stroke: '#0f1713', strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
           <Line dataKey="ai" stroke={AI} strokeWidth={2} dot={{ r: 4, fill: AI, stroke: '#0f1713', strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
         </LineChart>
