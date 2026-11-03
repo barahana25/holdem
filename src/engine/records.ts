@@ -1,6 +1,6 @@
 import type { Rationale } from './ai';
 import { type Card, cardToString, parseCards } from './cards';
-import { shuffledDeck } from './deck';
+import { remainingCards, shuffledDeck } from './deck';
 import { monteCarloEquity } from './equity';
 import { describeScore, handName } from './evaluator';
 import {
@@ -184,6 +184,24 @@ export function replayHand(rec: HandRecord): GameEvent[] {
 export function sameOutcome(a: GameEvent[], b: GameEvent[]): boolean {
   const strip = (es: GameEvent[]) => JSON.stringify(es.filter((e) => e.t !== 'handStart' && e.t !== 'matchEnd'));
   return strip(a) === strip(b);
+}
+
+/**
+ * 기록된 카드로 덱을 복원한다 (배분 순서: BB·SB 교대 2장, 번, 플랍 3, 번, 턴, 번, 리버).
+ * 번 카드는 기록에 없으므로 남은 카드로 채운다 — 진행에는 영향이 없다.
+ * 시드로 복원하는 replayHand와 달리 덱이 고정된 테스트 기록·다른 엔진 버전의 기록에도 쓸 수 있다 (코치용).
+ */
+export function deckFromRecord(rec: Pick<HandRecord, 'hole' | 'board' | 'dealer'>): Card[] {
+  const sb = parseCards(rec.hole[rec.dealer].join(' '));
+  const bb = parseCards(rec.hole[rec.dealer === 0 ? 1 : 0].join(' '));
+  const board = parseCards(rec.board.join(' '));
+  const filler = remainingCards([...sb, ...bb, ...board]);
+  const take = () => filler.shift()!;
+  const deck = [bb[0]!, sb[0]!, bb[1]!, sb[1]!];
+  deck.push(take(), board[0] ?? take(), board[1] ?? take(), board[2] ?? take());
+  deck.push(take(), board[3] ?? take());
+  deck.push(take(), board[4] ?? take());
+  return [...deck, ...filler];
 }
 
 /** 카드 문자열 검증 (가져오기용) */

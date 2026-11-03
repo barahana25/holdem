@@ -2,28 +2,14 @@ import { MonteCarlo } from '../equity';
 import { type Action, type LoggedAction, other, type PlayerView, type Seat } from '../game';
 import { createRng, deriveSeed, type Rng } from '../rng';
 import { DIFFICULTY } from './difficulty';
-import { clamp, evCall, evRaise, gaussian, potOdds, sampleIndex, softmax } from './math';
-import { equityVsRange, estimateRangeTop, handPercentile } from './range';
+import { buildOptions } from './candidates';
+import { clamp, gaussian, potOdds, sampleIndex, softmax } from './math';
+import { equityVsRange, estimateRangeTop } from './range';
 import type { AIPlayer, Candidate, Decision, Difficulty } from './types';
 
 // 승률·팟 오즈·기대값 기반 AI (D-013)
 //  ① 승률 추정 → ② 후보 행동별 EV → ③ BB 단위 EV를 softmax로 확률화
 //  ④ 블러핑·슬로우플레이 확률 반영 → ⑤ AI 전용 난수로 선택
-
-/**
- * 상대 폴드 확률: 상대는 자기가 받는 팟 오즈(콜에 필요한 승률)보다 승률이 낮은 핸드를 접는다.
- * 상대 핸드의 승률이 대략 고르게 퍼져 있다고 보면, 폴드 비율 ≈ 상대 팟 오즈.
- * (처음에는 "베팅이 클수록 더 접는다"는 단순 모델을 썼는데, 큰 올인을 지나치게 좋게 평가해
- *  매치가 몇 핸드 만에 끝났다 → design-decisions D-025)
- */
-function foldProb(oppOdds: number, tendency: number): number {
-  return clamp(oppOdds * tendency, 0, 0.85);
-}
-
-/** 콜을 받으면 상대는 승률 ≥ 팟 오즈인 핸드만 남으므로 내 승률이 떨어진다. 넛(1)은 그대로 */
-function equityWhenCalled(e: number, oppOdds: number): number {
-  return e ** (1 + 1.5 * oppOdds);
-}
 
 interface OpponentStats {
   facedBet: number;
@@ -62,7 +48,6 @@ export function createAI(difficulty: Difficulty, seed: string): AIPlayer {
     const opSeat = other(me);
     const bb = view.bb;
     const pot = view.pot + view.bets[0] + view.bets[1];
-    const bet = Math.max(view.bets[0], view.bets[1]);
     const call = legal.callAmount;
 
     const { raw, rangeTop } = estimateEquity(view);
@@ -71,57 +56,8 @@ export function createAI(difficulty: Difficulty, seed: string): AIPlayer {
     const oppAggrThisStreet = view.log.filter((a) => a.seat === opSeat && a.street === view.street && (a.kind === 'bet' || a.kind === 'raise')).length;
     const kFold = clamp(foldTendency() / 0.4, 0.4, 1.8) * 0.55 ** oppAggrThisStreet;
 
-    // ── 후보 행동과 기대값 ──
-    // gated: 리레이즈 문턱에 걸린 후보 (일반 선택에서는 빼고, 블러핑에만 쓸 수 있다)
-    const cands: (Omit<Candidate, 'prob'> & { gated?: boolean })[] = [];
-    if (legal.canFold) cands.push({ label: '폴드', action: { type: 'fold' }, ev: 0 });
-    if (legal.canCheck) cands.push({ label: '체크', action: { type: 'check' }, ev: equity * pot });
-    if (legal.canCall) cands.push({ label: `콜 ${call.toLocaleString()}`, action: { type: 'call' }, ev: evCall(equity, pot, call) });
-
-    // 리레이즈 문턱: 이미 레이즈가 나왔으면 강한 핸드로만 다시 올린다.
-    // 1단계 EV는 상대가 접을 가능성만으로 리레이즈를 이득으로 보아 3벳·4벳 전쟁이 났다 (D-025)
-    const raisesThisStreet = view.log.filter((a) => a.street === view.street && (a.kind === 'bet' || a.kind === 'raise')).length;
-    let raiseAllowed = legal.canRaise;
-    if (raiseAllowed && view.street === 'preflop' && raisesThisStreet >= 1) {
-      const need = P.reraiseTop[raisesThisStreet >= 2 ? 1 : 0];
-      raiseAllowed = handPercentile(view.hole[0]!, view.hole[1]!) >= need;
-    } else if (raiseAllowed && view.street !== 'preflop' && raisesThisStreet >= 1) {
-      raiseAllowed = equity >= P.postflopReraiseEquity;
-    }
-
-    if (legal.canRaise) {
-      const min = legal.minRaiseTo!;
-      const max = legal.maxRaiseTo!;
-      const targets = new Set<number>();
-      const potAfterCall = pot + (bet - view.bets[me]);
-      if (view.street === 'preflop' && bet === bb) {
-        for (const x of P.openSizes) targets.add(Math.round(x * bb));
-      } else if (view.street === 'preflop') {
-        targets.add(bet * 3); // 리레이즈는 3배
-      } else {
-        for (const f of P.betSizes) targets.add(Math.round(bet + f * potAfterCall));
-      }
-      // 올인은 남은 스택이 팟에 비해 작거나(SPR ≤ 4) 넛에 가까울 때만 후보로 둔다.
-      // 1단계 EV 근사는 깊은 스택의 올인을 과대평가해 게임이 몇 핸드 만에 끝났다 (D-025)
-      const spr = Math.min(view.stacks[me], view.stacks[opSeat]) / Math.max(potAfterCall, 1);
-      if (P.considerAllIn && (spr <= 4 || (view.street === 'river' && equity > 0.9))) targets.add(max);
-      const tos = [...targets].map((t) => clamp(Math.round(t / (bb / 2)) * (bb / 2), min, max));
-      for (const to of [...new Set(tos)].sort((a, b) => a - b)) {
-        const myAdd = to - view.bets[me];
-        // 상대가 콜하려면 더 내야 하는 금액 (상대 스택 이상은 못 낸다)
-        const oppCall = Math.min(to - view.bets[opSeat], view.stacks[opSeat]);
-        const oppOdds = oppCall / (pot + myAdd + oppCall);
-        const f = foldProb(oppOdds, kFold);
-        const ev = evRaise({ foldProb: f, equityWhenCalled: equityWhenCalled(equity, oppOdds), pot, myAdd, oppCall });
-        const isAllIn = to === max;
-        cands.push({
-          label: `${isAllIn ? '올인' : legal.isBet ? '베팅' : '레이즈'} ${to.toLocaleString()}`,
-          action: isAllIn ? { type: 'allin' } : { type: 'raise', to },
-          ev,
-          gated: !raiseAllowed,
-        });
-      }
-    }
+    // ── 후보 행동과 기대값 (AI·코치 공용, candidates.ts) ──
+    const cands = buildOptions(view, equity, kFold, P);
 
     // 넛에 가까우면 폴드 후보 제거 (온도가 높아도 말도 안 되는 폴드는 하지 않는다)
     const isRaise = (c: (typeof cands)[number]) => c.action.type === 'raise' || c.action.type === 'allin';
