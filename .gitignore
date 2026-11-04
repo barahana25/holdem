@@ -3,3 +3,10 @@ dist
 *.tsbuildinfo
 .vite
 data
+docs/report/build/flat
+docs/report/build/full.hwpx
+docs/report/build/full.md
+docs/report/build/body.hwpx
+docs/report/build/deck
+docs/report/build/assemble.log
+docs/report/build/template.hwp

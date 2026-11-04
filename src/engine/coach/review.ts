@@ -233,7 +233,7 @@ export interface JudgeInput {
   oppAhead: boolean | null;
   /** 폴드가 최선일 때만 부른다 (탁월 판정용 겉보기 승률) */
   equityVsRandom: () => number;
-  /** 상황 줄 앞에 붙일 표시 (다인원: "👥 3명 · 근사") */
+  /** 상황 줄 앞에 붙일 표시 (다인원: "👥 3명") */
   situationPrefix?: string;
 }
 

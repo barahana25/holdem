@@ -236,7 +236,6 @@ function Lobby() {
           방 만들기
         </button>
         {!pwOk && <span className="muted small"> 비밀번호는 숫자 4자리</span>}
-        {location.port === '5199' && <p className="muted small">개발 모드: `npm run dev`가 클라이언트(5199)와 서버(5200)를 같이 띄웁니다.</p>}
       </section>
     </div>
   );

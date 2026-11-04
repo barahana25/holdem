@@ -18,7 +18,7 @@ function DebugToggle() {
   const update = useSettings((s) => s.update);
   return (
     <button className={`chip-btn${show ? ' on' : ''}`} onClick={() => update({ showAiDebug: !show })} title="AI가 결정을 내린 근거 보기">
-      AI 디버그 {show ? '켜짐' : '꺼짐'}
+      AI 판단 근거 {show ? '켜짐' : '꺼짐'}
     </button>
   );
 }

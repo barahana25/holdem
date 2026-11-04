@@ -115,7 +115,7 @@ describe('다인원 코치', () => {
     expect(last.tag).toBe('loose-call');
     expect(['mistake', 'blunder']).toContain(last.verdict);
     expect(last.oppAhead).toBeNull();
-    // 리버는 상대 1명만 남았으므로 근사 표시 없음, 플랍은 3인 팟이므로 표시
+    // 리버는 상대 1명만 남았으므로 인원 표시 없음, 플랍은 3인 팟이므로 표시
     expect(last.situation).not.toContain('👥');
     expect(rv.decisions.find((d) => d.street === 'flop')!.situation).toContain('👥 2명');
   });

@@ -124,19 +124,19 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
-        <Row label="효과음" hint="카드·칩·결과 소리 (파일 없이 Web Audio로 합성)">
+        <Row label="효과음" hint="카드·칩·결과 소리">
           <label className="switch">
             <input type="checkbox" checked={s.sound} onChange={(e) => s.update({ sound: e.target.checked })} />
             <span />
           </label>
         </Row>
-        <Row label="행동 음성" hint="콜·체크·폴드·레이즈·올인을 말로 외칩니다 (브라우저 음성 합성, 효과음이 켜져 있을 때). 영어 목소리가 대체로 더 자연스럽습니다">
+        <Row label="행동 음성" hint="콜·체크·폴드·레이즈·올인을 말로 외칩니다 (효과음이 켜져 있을 때)">
           <label className="switch">
             <input type="checkbox" checked={s.voice} disabled={!s.sound} onChange={(e) => s.update({ voice: e.target.checked })} />
             <span />
           </label>
         </Row>
-        <Row label="목소리" hint="Joe·Bryce는 오픈소스 TTS로 만든 녹음(모든 기기에서 같은 소리). 브라우저 음성은 기기에 설치된 목소리를 씁니다">
+        <Row label="목소리" hint="Joe·Bryce는 녹음 목소리(모든 기기에서 같은 소리). 브라우저 음성은 기기에 설치된 목소리를 씁니다">
           <VoiceSettings />
         </Row>
         <Row label="AI 코치 피드백" hint="핸드가 끝나면 내 결정을 평가해 점수와 한 줄 조언을 보여줍니다">

@@ -21,7 +21,7 @@ export function AIDebugPanel() {
           닫기
         </button>
       </header>
-      <p className="panel-note">디버그용: AI의 추정 승률이 보이므로 AI 패의 강도가 드러납니다.</p>
+      <p className="panel-note">AI의 추정 승률이 보이므로 AI 패의 강도가 드러납니다.</p>
       {!d ? (
         <div className="muted small">AI가 행동하면 근거가 표시됩니다</div>
       ) : (

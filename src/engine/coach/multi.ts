@@ -21,7 +21,7 @@ import type { DecisionReview, HandReview } from './types';
 //  - 승률: 남은 상대마다 행동으로 레인지를 좁혀, 가장 강한 상대를 이길 확률
 //  - 베팅이 통과할 확률: 모든 상대가 접을 확률 = 상대별 폴드 확률의 곱
 //  - 콜을 받으면: 한 명이 콜한다고 보고 1대1과 같은 공식
-// 화면에 "👥 n명 · 근사"로 표시한다.
+// 화면에 "👥 n명"으로 표시한다.
 
 const P = DIFFICULTY.hard;
 const SAMPLES = 3000;
@@ -70,7 +70,7 @@ export function reviewMultiDecision(view: MView, taken: MLoggedAction, actionInd
     caveat,
     oppAhead: null,
     equityVsRandom: () => monteCarloEquity({ hero: view.hole, board: view.board, opponents: Math.max(1, k), seed: `${seed}/vr`, iterations: 1500 }).equity,
-    situationPrefix: k > 1 ? `👥 ${k}명 · 근사` : undefined,
+    situationPrefix: k > 1 ? `👥 ${k}명` : undefined,
   });
 }
 
