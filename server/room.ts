@@ -288,7 +288,6 @@ export class Room {
     m.client.send({
       type: 'matchStart',
       matchId: this.matchId,
-      seed: '',
       config: match.config,
       names: rotateArr(this.names, v),
       stacks: rotateArr(match.hand ? match.hand.stacksStart : match.stacks, v),
@@ -324,7 +323,7 @@ export class Room {
     if (this.members.length >= this.settings.maxPlayers) return client.send({ type: 'error', message: '자리가 없습니다' });
     const k = ++this.botCount;
     const name = `🤖 ${DIFFICULTY[difficulty].label} ${k}`;
-    const seed = `${this.id}/bot/${k}`;
+    const seed = `${this.seedFor()}/bot/${k}`;
     this.members.push({ client: { name, send: () => {} }, token: '', connected: true, graceTimer: null, bot: createMultiAI(difficulty, seed), botSpec: { difficulty, seed }, autoMuck: true, lastChat: 0, lastDonate: 0 });
     this.broadcastRoom();
   }
@@ -384,7 +383,8 @@ export class Room {
     const n = this.members.length;
     this.match = createMultiMatch(this.matchConfig(), seed, n);
     this.endAfterHand = false;
-    this.matchId = `online-${this.id}-${seed}`;
+    // 시드를 알면 엔진 코드로 덱 전체를 재현할 수 있으므로 서버 밖으로 내보내지 않는다 — matchId는 시드와 무관한 값
+    this.matchId = `online-${this.id}-${randomBytes(8).toString('hex')}`;
     this.seats = this.members.slice();
     this.names = this.members.map((m) => m.client.name);
     this.status = 'playing';
@@ -396,7 +396,6 @@ export class Room {
       m?.client.send({
         type: 'matchStart',
         matchId: this.matchId,
-        seed,
         config: this.match!.config,
         names: rotateArr(this.names, s),
         stacks: rotateArr(this.match!.stacks, s),

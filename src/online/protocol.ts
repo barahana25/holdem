@@ -143,7 +143,7 @@ export type ServerMessage =
    * names·stacks는 나 = 0으로 회전된 좌석 순서. 관전자(spectator)는 회전 없이 실제 좌석 순서.
    * resumed: 다시 연결해서 받은 것 (이어서 진행)
    */
-  | { type: 'matchStart'; matchId: string; seed: string; config: MatchConfig; names: string[]; stacks: number[]; settings: RoomSettings; spectator?: boolean; resumed?: boolean }
+  | { type: 'matchStart'; matchId: string; config: MatchConfig; names: string[]; stacks: number[]; settings: RoomSettings; spectator?: boolean; resumed?: boolean }
   | { type: 'events'; events: MEvent[]; view: MView | null }
   /** 지금 차례인 좌석(회전)과 제한 시각 (epoch ms). null이면 타이머 없음 */
   | { type: 'turn'; seat: number | null; deadline: number | null; ms?: number }

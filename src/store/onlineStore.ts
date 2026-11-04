@@ -264,7 +264,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
         set({ names: msg.names, matchSettings: msg.settings, spectator: !!msg.spectator });
         if (!msg.spectator && !sameMatch) {
           matchRecord = {
-            id: msg.matchId, schemaVersion: SCHEMA_VERSION, startedAt: Date.now(), endedAt: null, seed: msg.seed,
+            id: msg.matchId, schemaVersion: SCHEMA_VERSION, startedAt: Date.now(), endedAt: null, seed: '',
             difficulty: 'human', opponentName: `${msg.names.length}인 테이블`, players: msg.names,
             config: msg.config, result: 'in-progress', handsPlayed: 0, finalStacks: [msg.stacks[0]!, msg.stacks.slice(1).reduce((a, b) => a + b, 0)],
           };

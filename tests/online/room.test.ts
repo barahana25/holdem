@@ -577,6 +577,34 @@ describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
   });
 });
 
+describe('덱 시드는 서버 밖으로 나가지 않는다', () => {
+  it('시드를 알면 엔진 코드로 모든 카드를 재현할 수 있으므로 어떤 메시지에도 담기지 않는다', () => {
+    const SEED = 'secret-seed-7f3a';
+    const clock = fakeClock();
+    const room = new Room('R', SETTINGS, clock, () => SEED);
+    const cs = [fake('A'), fake('B'), fake('C')];
+    for (const c of cs) room.join(c);
+    room.addBot(cs[0]!, 'easy');
+    room.start(cs[0]!);
+    const late = fake('late'); // 게임 중 들어온 사람(관전 스냅샷 경로)
+    room.join(late);
+    for (let k = 0; k < 3 && room.status === 'playing'; k++) {
+      for (let i = 0; i < 200 && !room.match!.hand!.result; i++) {
+        const h = room.match!.hand!;
+        const c = cs[h.toAct!];
+        if (c) room.act(c, c.view()!.legal!.canCheck ? { type: 'check' } : { type: 'call' });
+        else clock.advance(5_000); // 봇 차례
+      }
+      clock.advance(NEXT_HAND_MS);
+    }
+    expect(cs[0]!.records().length).toBeGreaterThan(0);
+    for (const x of [...cs, late]) {
+      expect(JSON.stringify(x.inbox)).not.toContain(SEED);
+      expect(x.last('matchStart')).not.toHaveProperty('seed');
+    }
+  });
+});
+
 describe('좌석 회전 (순수 함수)', () => {
   it('v만큼 돌린 뒤 n−v만큼 돌리면 원래대로', () => {
     const { room, cs } = setup(6);

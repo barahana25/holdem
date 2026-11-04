@@ -64,7 +64,10 @@ export function deriveSeed(seed: string, ...parts: (string | number)[]): string 
   return [seed, ...parts].join('/');
 }
 
-/** 새 매치 시드 (사용자가 지정하지 않을 때) */
+/** 새 매치 시드 (사용자가 지정하지 않을 때). 온라인 덱도 이 시드로 섞으므로 예측할 수 없게 암호학적 난수 128비트를 쓴다 */
 export function randomSeed(): string {
-  return Math.floor(Math.random() * 2 ** 32).toString(36) + Date.now().toString(36);
+  // 엔진은 플랫폼 타입 없이 컴파일하므로(tsconfig.engine) Web Crypto를 globalThis로 꺼낸다 — 브라우저·워커·Node 19+ 공통
+  const { crypto } = globalThis as unknown as { crypto: { getRandomValues(a: Uint8Array): Uint8Array } };
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
