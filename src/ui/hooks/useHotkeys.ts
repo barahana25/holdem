@@ -9,10 +9,7 @@ export function useHotkeys(map: Record<string, () => void>, enabled = true) {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
-        // 레이즈 슬라이더(range)는 예외: 단축키를 계속 쓸 수 있게
-        if (!(t instanceof HTMLInputElement && t.type === 'range')) return;
-      }
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const fn = ref.current[key];

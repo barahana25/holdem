@@ -3,7 +3,6 @@ import { blindsFor } from '../../engine/game';
 import { useSettings } from '../../store/settingsStore';
 import { useGame } from '../../store/gameStore';
 import { ActionBar } from '../components/ActionBar';
-import { ActionLog } from '../components/ActionLog';
 import { AIDebugPanel } from '../components/AIDebugPanel';
 import { CoachPanel } from '../components/CoachPanel';
 import { EquityPanel } from '../components/EquityPanel';
@@ -113,7 +112,6 @@ export function TableScreen({ active }: { active: boolean }) {
         <CoachPanel />
         <AIDebugPanel />
         <HandRankChart current={myHand} />
-        <ActionLog log={visual.log} />
       </aside>
     </div>
   );

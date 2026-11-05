@@ -6,7 +6,6 @@ import { useOnlineEquity } from '../../store/equityStore';
 import { type PreAction, useOnline } from '../../store/onlineStore';
 import { useSettings } from '../../store/settingsStore';
 import { AccountBox } from '../components/AccountBox';
-import { ActionLog } from '../components/ActionLog';
 import { BetControls } from '../components/BetControls';
 import { ChatPanel } from '../components/ChatPanel';
 import { CoachFeedback } from '../components/CoachPanel';
@@ -449,7 +448,6 @@ function Game({ active }: { active: boolean }) {
     () => (view ? { myBet: view.bets[0]!, maxBet: Math.max(...view.bets), potTotal: view.pot + view.bets.reduce((a, b) => a + b, 0), bb: view.bb, street: view.street, key: view.log.length } : null),
     [view],
   );
-  const opponents = v.inHand.filter((x, i) => x && i !== 0 && !v.folded[i]).length;
   // 족보표 강조용: 지금 내 패 (관전자·폴드 뒤에는 없음)
   const myHand = useMemo(() => {
     if (s.spectator || v.folded[0]) return null;
@@ -534,11 +532,10 @@ function Game({ active }: { active: boolean }) {
         {s.error && <p className="neg small">{s.error}</p>}
       </div>
       <aside className="side-col">
-        {settings.showEquity && !s.spectator && <EquityPanel store={useOnlineEquity} opp={opponents > 1 ? `상대 ${opponents}명` : '상대'} />}
+        {settings.showEquity && !s.spectator && <EquityPanel store={useOnlineEquity} />}
         {settings.showCoach && !s.spectator && <CoachFeedback handNo={v.handNo} resting={s.phase === 'handOver' || s.phase === 'matchOver'} idle={v.handNo === 0} />}
         <ChatPanel />
         <HandRankChart current={myHand} />
-        <ActionLog log={v.log} who={(seat) => (seat === 0 && !s.spectator ? '나' : (s.names[seat] ?? '?').slice(0, 4))} />
       </aside>
     </div>
   );

@@ -179,7 +179,12 @@ main { padding: 16px 20px 28px; max-width: 1480px; margin: 0 auto; }
 .btn.raise:hover:not(:disabled) { background: #7f6420; }
 .btn.allin:hover:not(:disabled) { background: #8c2a2a; }
 .ab-raise { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ab-raise input[type='range'] { width: 100%; accent-color: var(--gold); }
+.raise-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.raise-input { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.raise-input input { width: 130px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.raise-input input:focus { outline: 2px solid var(--gold); outline-offset: 0; }
+.raise-hint { font-size: 12px; color: var(--muted); }
+.raise-hint.bad { color: #ff8a8a; }
 .presets { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip-btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
 .chip-btn:disabled { opacity: 0.4; cursor: default; }
