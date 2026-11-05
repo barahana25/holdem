@@ -21,7 +21,6 @@ export function AIDebugPanel() {
           닫기
         </button>
       </header>
-      <p className="panel-note">AI의 추정 승률이 보이므로 AI 패의 강도가 드러납니다.</p>
       {!d ? (
         <div className="muted small">AI가 행동하면 근거가 표시됩니다</div>
       ) : (
@@ -32,10 +31,7 @@ export function AIDebugPanel() {
             <span>단계</span>
             <b>{STREET_NAME[d.street]}</b>
             <span>추정 승률</span>
-            <b>
-              {pct(d.equity)}
-              {d.equity !== d.rawEquity && <span className="muted"> (노이즈 전 {pct(d.rawEquity)})</span>}
-            </b>
+            <b>{pct(d.equity)}</b>
             <span>상대 모델</span>
             <b>{d.opponentModel === 'range' ? `레인지 상위 ${pct(d.rangeTop ?? 1, 0)}` : '무작위 핸드'} · {d.samples.toLocaleString()}회</b>
             <span>팟 오즈</span>
@@ -67,7 +63,6 @@ export function AIDebugPanel() {
             </tbody>
           </table>
           {(d.flags.bluff || d.flags.slowplay) && <div className="dbg-flag">{d.flags.bluff ? '블러핑' : '슬로우플레이'}</div>}
-          <p className="dbg-note">{d.note}</p>
           {decisions.length > 1 && <div className="muted small">이번 핸드 AI 결정 {decisions.length}번</div>}
         </>
       )}

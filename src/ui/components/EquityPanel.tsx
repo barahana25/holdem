@@ -28,11 +28,6 @@ function Gauge({ store }: { store: EquityStoreHook }) {
       </div>
       <div className="gauge-main">
         <span className="big">{pct(p.equity)}</span>
-        <span className="muted">
-          {p.exhaustive
-            ? `정확한 값 · ${p.n.toLocaleString()}가지 보드 · ${p.elapsedMs.toFixed(0)}ms`
-            : `± ${(p.halfWidth * 100).toFixed(2)}%p (95%) · ${p.n.toLocaleString()}회 · ${p.elapsedMs.toFixed(0)}ms`}
-        </span>
       </div>
     </div>
   );
@@ -48,13 +43,6 @@ export function EquityPanel({ store = useEquity }: { store?: EquityStoreHook }) 
         <h2>실시간 승률</h2>
         <span className="tag">{mode === 'player' ? `플레이어 시점${opponents > 1 ? ` · 상대 ${opponents}명` : ''}` : '관전 시점'}</span>
       </header>
-      <p className="panel-note">
-        {mode === 'player'
-          ? opponents > 1
-            ? `남은 상대 ${opponents}명의 핸드를 무작위로 가정하고, 모두를 이길 확률`
-            : '상대 패를 모르는 상태에서 상대 핸드를 무작위로 가정한 승률'
-          : '양쪽 패를 모두 알고 남은 보드를 전부 나열한 정확한 승률'}
-      </p>
       <Gauge store={store} />
     </section>
   );

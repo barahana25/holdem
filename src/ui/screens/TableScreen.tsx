@@ -16,7 +16,7 @@ function DebugToggle() {
   const show = useSettings((s) => s.showAiDebug);
   const update = useSettings((s) => s.update);
   return (
-    <button className={`chip-btn${show ? ' on' : ''}`} onClick={() => update({ showAiDebug: !show })} title="AI가 결정을 내린 근거 보기">
+    <button className={`chip-btn${show ? ' on' : ''}`} onClick={() => update({ showAiDebug: !show })} title="AI가 결정을 내린 근거와 AI 패 보기">
       AI 판단 근거 {show ? '켜짐' : '꺼짐'}
     </button>
   );
@@ -86,6 +86,7 @@ export function TableScreen({ active }: { active: boolean }) {
   const phase = useGame((s) => s.phase);
   const sound = useSettings((s) => s.sound);
   const showEquity = useSettings((s) => s.showEquity);
+  const showAiDebug = useSettings((s) => s.showAiDebug);
   // 브라우저는 사용자 입력 전엔 소리를 막는다. 첫 클릭·키 입력에서 AudioContext를 열어 둔다
   useEffect(() => {
     if (!sound) return;
@@ -102,7 +103,7 @@ export function TableScreen({ active }: { active: boolean }) {
       <div className="table-col">
         <MatchInfo />
         <div className="table-wrap">
-          <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} />
+          <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} revealSeat={showAiDebug ? 1 : null} />
           <MatchOverOverlay />
         </div>
         <ActionBar active={active} />

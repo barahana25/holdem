@@ -261,7 +261,6 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .prob i { position: absolute; inset: 0 auto 0 0; background: rgba(217,89,38,0.55); border-radius: 3px; }
 .prob span { position: relative; padding-left: 5px; font-size: 11px; line-height: 16px; }
 .dbg-flag { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; color: #f7dc94; border: 1px solid #6a5420; background: #3b3014; border-radius: 6px; padding: 2px 8px; }
-.dbg-note { font-size: 12.5px; color: var(--text-2); margin: 8px 0 4px; line-height: 1.45; }
 
 /* ── 통계 ── */
 .stats { display: grid; gap: 16px; }

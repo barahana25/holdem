@@ -118,7 +118,7 @@ export function SettingsScreen() {
         <Row label="애니메이션 속도">
           <Segmented value={s.animSpeed} onChange={(animSpeed) => s.update({ animSpeed })} options={[{ value: 0.5, label: '느리게' }, { value: 1, label: '보통' }, { value: 1.6, label: '빠르게' }, { value: 3, label: '매우 빠르게' }, { value: 0, label: '끄기' }]} />
         </Row>
-        <Row label="AI 판단 근거 보기" hint="추정 승률·팟 오즈·후보별 EV·선택 확률 (AI 패 강도가 드러남)">
+        <Row label="AI 판단 근거 보기" hint="AI 패를 공개하고 추정 승률·팟 오즈·후보별 EV·선택 확률을 보여 줍니다">
           <label className="switch">
             <input type="checkbox" checked={s.showAiDebug} onChange={(e) => s.update({ showAiDebug: e.target.checked })} />
             <span />

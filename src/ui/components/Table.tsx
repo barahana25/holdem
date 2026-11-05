@@ -65,12 +65,14 @@ function transitionFor(speed: number, base: number) {
   return speed <= 0 ? { duration: 0 } : { type: 'spring' as const, duration: base / speed, bounce: 0.28 };
 }
 
-function TableCard({ c, speed }: { c: VCard; speed: number }) {
+/** reveal: 아직 뒤집히지 않았어도 앞면으로 보인다 (AI 판단 근거를 켜면 AI 패를 함께 공개) */
+function TableCard({ c, speed, reveal = false }: { c: VCard; speed: number; reveal?: boolean }) {
+  const faceUp = c.faceUp || reveal;
   const pose = cardPose(c.loc);
   const deck = cardPose({ at: 'deck' });
   // 한 번이라도 앞면이 보였으면 뒤집혀 사라질 때까지 앞면 그림을 유지한다
   const everUp = useRef(false);
-  if (c.faceUp) everUp.current = true;
+  if (faceUp) everUp.current = true;
   const lift = c.highlight ? -16 : 0;
   return (
     <motion.div
@@ -83,7 +85,7 @@ function TableCard({ c, speed }: { c: VCard; speed: number }) {
       <motion.div
         className="flipper"
         initial={false}
-        animate={{ rotateY: c.faceUp ? 0 : 180 }}
+        animate={{ rotateY: faceUp ? 0 : 180 }}
         transition={speed <= 0 ? { duration: 0 } : { duration: 0.42 / speed, ease: 'easeInOut' }}
       >
         <div className="face front">{everUp.current ? <CardFace card={c.card} /> : null}</div>
@@ -249,7 +251,7 @@ function ResultBanner({ v, oppName = '컴퓨터' }: { v: VisualState; oppName?: 
 }
 
 /** 화면 상태(visual)만 받아 그린다. 게임 화면과 리플레이 화면이 같이 쓴다. turn = 지금 행동할 좌석(강조) */
-export function Table({ visual: v, thinking = null, turn = null, oppName }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null; oppName?: string }) {
+export function Table({ visual: v, thinking = null, turn = null, oppName, revealSeat = null }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null; oppName?: string; revealSeat?: Seat | null }) {
   const speed = useSettings((s) => s.animSpeed);
   const toast = useToast(v);
 
@@ -266,7 +268,7 @@ export function Table({ visual: v, thinking = null, turn = null, oppName }: { vi
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} />
       {v.cards.map((c) => (
-        <TableCard key={c.id} c={c} speed={speed} />
+        <TableCard key={c.id} c={c} speed={speed} reveal={c.loc.at === 'hole' && c.loc.seat === revealSeat} />
       ))}
       {v.chips.map((c) => (
         <ChipPile key={c.id} chips={c} offset={pileOffsets.get(c.id) ?? 0} speed={speed} />
