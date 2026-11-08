@@ -27,7 +27,9 @@ npm run bench      # 벤치마크 → results/*.csv
 npm run share
 ```
 
-빌드 → 서버(5300, `dist` 정적 파일 + WebSocket 한 프로세스) → Cloudflare 빠른 터널 순서로 실행하고 `https://xxxx.trycloudflare.com` 주소를 출력합니다. PC가 켜져 있는 동안 누구나 접속해 온라인 대전까지 할 수 있습니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다.
+Windows에서는 `홀덤서버_켜기.bat`을 더블클릭해도 됩니다(처음이면 `npm install`부터).
+
+빌드 → 서버(5300, `dist` 정적 파일 + WebSocket 한 프로세스) → Cloudflare 빠른 터널 순서로 실행하고 `https://xxxx.trycloudflare.com` 주소를 출력합니다. 주소는 실행할 때마다 바뀌며 `data/share-url.txt`에도 남습니다. PC가 켜져 있는 동안 누구나 접속해 온라인 대전까지 할 수 있습니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다.
 
 서버 데이터는 `data/holdem.db`(SQLite, 계정·전적)와 `data/rooms.json`(진행 중인 방 — 서버를 다시 띄우면 게임이 이어집니다). 운영 모드만 로컬에서 확인하려면 `npm run build && npm start` (http://localhost:5200).
 
