@@ -48,6 +48,8 @@ export interface Client {
   send(msg: ServerMessage): void;
   /** 로그인 사용자 (전적·랭킹·업적) */
   userId?: number | null;
+  /** 접속 IP (비밀번호 잠금을 사람별로 걸 때 쓴다) */
+  ip?: string;
 }
 
 /** 방 안의 한 사람(또는 봇) */
@@ -114,6 +116,8 @@ export interface RoomSnapshot {
   turnDeadline: number;
   endAfterHand: boolean;
   botCount: number;
+  /** 칩 선물이 오갔는지 (없으면 false, 예전 저장 파일 호환) */
+  gifted?: boolean;
 }
 
 const CHAT_INTERVAL_MS = 700;
@@ -140,7 +144,10 @@ export class Room {
   /** 탈락·퇴장 순서 (먼저 나간 사람이 앞) — 등수 계산용 */
   private outOrder: number[] = [];
   private minRatio = new Map<Client, number>();
-  private fails: number[] = [];
+  /** IP별 비밀번호 실패 시각 (D-052: 방 전체를 잠그면 남이 일부러 틀려 친구를 막을 수 있다) */
+  private fails = new Map<string, number[]>();
+  /** 이번 게임에서 칩 선물이 오갔으면 랭킹에 넣지 않는다 (D-052: 부계정으로 칩을 몰아주는 조작 방지) */
+  private gifted = false;
   private botCount = 0;
   /** 방 상태가 바뀔 때마다 (공개 목록 갱신용) */
   onChange: () => void = () => {};
@@ -215,12 +222,20 @@ export class Room {
   join(client: Client, password: string | null = null): number | string {
     if (this.members.length >= this.settings.maxPlayers) return `방이 꽉 찼습니다 (최대 ${this.settings.maxPlayers}명)`;
     if (this.status === 'playing' && !this.settings.allowSpectators) return '이 방은 게임 중 입장(관전)을 막아 두었습니다. 게임이 끝나면 들어올 수 있습니다';
+    if (client.userId != null && this.members.some((m) => !m.bot && m.client.userId === client.userId))
+      return '이 계정은 이미 이 방에 있습니다 (한 계정은 한 자리만, 끊긴 자리는 60초 뒤 비워집니다)';
     if (this.password !== null && !this.empty) {
       const now = this.clock.now();
-      this.fails = this.fails.filter((t) => now - t < PASSWORD_LOCK_MS);
-      if (this.fails.length >= PASSWORD_MAX_FAILS) return '비밀번호를 여러 번 틀려 잠시 막혔습니다. 1분 뒤 다시 시도하세요';
+      const key = client.ip ?? '?';
+      for (const [k, list] of this.fails) {
+        const live = list.filter((t) => now - t < PASSWORD_LOCK_MS);
+        if (live.length) this.fails.set(k, live);
+        else this.fails.delete(k);
+      }
+      const mine = this.fails.get(key) ?? [];
+      if (mine.length >= PASSWORD_MAX_FAILS) return '비밀번호를 여러 번 틀려 잠시 막혔습니다. 1분 뒤 다시 시도하세요';
       if (password !== this.password) {
-        this.fails.push(now);
+        this.fails.set(key, [...mine, now]);
         return password === null ? '비밀번호가 필요한 방입니다' : '비밀번호가 틀렸습니다';
       }
     }
@@ -390,6 +405,7 @@ export class Room {
     this.status = 'playing';
     this.handCounter = 0;
     this.outOrder = [];
+    this.gifted = false;
     this.minRatio = new Map(this.members.map((m) => [m.client, 1]));
     this.broadcastRoom();
     this.seats.forEach((m, s) =>
@@ -517,6 +533,7 @@ export class Room {
       turnDeadline: this.turnDeadline,
       endAfterHand: this.endAfterHand,
       botCount: this.botCount,
+      gifted: this.gifted,
     };
   }
 
@@ -556,6 +573,7 @@ export class Room {
     r.turnDeadline = snap.turnDeadline;
     r.endAfterHand = snap.endAfterHand;
     r.botCount = snap.botCount;
+    r.gifted = snap.gifted ?? false;
     // 사람은 돌아오기를 기다린다
     for (const m of r.members) if (!m.bot) m.graceTimer = clock.setTimeout(() => r.leave(m.client), RECONNECT_GRACE_MS);
     r.resumeTimers();
@@ -719,7 +737,8 @@ export class Room {
     this.clock.clearTimeout(this.nextTimer);
     const m = this.match!;
     // 캐시 게임은 리바이로 칩이 비교되지 않으므로 전적·레이팅에 넣지 않는다 (핸드 통계는 핸드마다 이미 반영됨)
-    if (m.winner !== null && this.settings.mode !== 'cash') {
+    // 칩 선물이 오간 게임도 등수가 실력이 아니므로 넣지 않는다 (D-052)
+    if (m.winner !== null && this.settings.mode !== 'cash' && !this.gifted) {
       // 등수: 우승자, 그 다음은 늦게 나간 순서
       const order = [m.winner, ...[...this.outOrder].reverse()].filter((s, i, a) => a.indexOf(s) === i);
       const clients = order.map((s) => this.seats[s]).filter((x): x is Member => !!x && !x.bot).map((x) => x.client);
@@ -804,6 +823,7 @@ export class Room {
     try {
       const r = donateMulti(match, seat, to, amount);
       m.lastDonate = now;
+      this.gifted = true;
       this.match = r.state;
       this.announce(r.events);
       // 탈락자가 살아났으면 (다시 살 사람을 기다리던 중이었을 수 있다) 다음 핸드 예약을 다시 잡는다

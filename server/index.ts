@@ -4,7 +4,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { handAchievements, matchAchievements } from '../src/online/achievements';
 import { ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
-import { handleApi } from './api';
+import { clientIp, handleApi } from './api';
 import { RoomPersistence } from './persist';
 import { type Client, Room, type RoomHooks } from './room';
 import { type PublicUser, Store } from './store';
@@ -20,6 +20,10 @@ const MAX_MESSAGE_BYTES = 4 * 1024;
 /** 1초에 이보다 많이 보내면 끊는다 */
 const MAX_MESSAGES_PER_SEC = 20;
 const HEARTBEAT_MS = 30_000;
+/** IP 하나가 동시에 열 수 있는 연결 수 (D-052: 한 사람이 연결을 잔뜩 열어 방 상한을 채우는 것을 막는다). 학교 와이파이처럼 여럿이 IP 하나를 쓰므로 넉넉히 */
+const MAX_CONN_PER_IP = 30;
+/** 비우면 모든 주소에서 받는다. 외부 공개(npm run share)는 127.0.0.1로 묶어 터널로만 들어오게 한다 */
+const HOST = process.env.HOST || undefined;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -90,6 +94,12 @@ const http = createServer((req, res) => {
     res.end(`ok rooms=${rooms.size}`);
     return;
   }
+  // 숨김·시스템 폴더(.git, NAS가 만드는 @eaDir 등)는 주지 않는다 (D-052)
+  if (url.split('/').some((seg) => seg.startsWith('.') || seg.startsWith('@'))) {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('not found');
+    return;
+  }
   // 빌드 결과물을 정적 파일로 서빙. dist 밖으로 나가는 경로·없는 경로는 index.html (SPA)
   let file = normalize(join(DIST, url === '/' ? 'index.html' : url));
   if (!file.startsWith(DIST + sep)) file = join(DIST, 'index.html');
@@ -112,6 +122,7 @@ const http = createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES });
 const alive = new WeakMap<WebSocket, boolean>();
+const connPerIp = new Map<string, number>();
 
 /** 공개 방 목록을 받는 연결 (방에 들어가 있지 않은 동안) */
 const lobby = new Set<(m: ServerMessage) => void>();
@@ -127,7 +138,22 @@ function broadcastList(): void {
   }, 100);
 }
 
-wss.on('connection', (ws: WebSocket) => {
+wss.on('connection', (ws: WebSocket, req) => {
+  const ip = clientIp(req);
+  const opened = (connPerIp.get(ip) ?? 0) + 1;
+  if (opened > MAX_CONN_PER_IP) {
+    ws.close(1008, 'too many connections');
+    return;
+  }
+  connPerIp.set(ip, opened);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const left = (connPerIp.get(ip) ?? 1) - 1;
+    if (left > 0) connPerIp.set(ip, left);
+    else connPerIp.delete(ip);
+  };
   let room: Room | null = null;
   let client: Client | null = null;
   let user: PublicUser | null = null;
@@ -148,6 +174,7 @@ wss.on('connection', (ws: WebSocket) => {
     name: user ? user.name : store.profile(name) ? `${name.slice(0, 12)}(손님)` : name,
     send,
     userId: user?.id ?? null,
+    ip,
   });
   const leave = () => {
     if (room && client) room.leave(client);
@@ -261,6 +288,7 @@ wss.on('connection', (ws: WebSocket) => {
   });
   // 연결이 끊기면 바로 빼지 않는다: 방이 자리를 지키다 돌아오면 이어 준다 (D-040)
   const close = () => {
+    release();
     wantsList = false;
     lobby.delete(send);
     if (room && client) room.disconnect(client);
@@ -294,7 +322,7 @@ for (const snap of persistence.load()) {
 }
 if (rooms.size) console.log(`방 ${rooms.size}개 복구 (${persistence.file})`);
 
-http.listen(PORT, () => console.log(`Hold'em Lab 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
+http.listen(PORT, HOST, () => console.log(`Hold'em Lab 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
 
 // 배포 플랫폼의 종료 신호에 깔끔하게 내려간다
 for (const sig of ['SIGTERM', 'SIGINT'] as const)

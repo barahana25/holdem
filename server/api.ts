@@ -63,10 +63,13 @@ function looksLikeRecord(x: unknown): boolean {
 }
 
 export function clientIp(req: IncomingMessage): string {
-  // Cloudflare 터널·프록시 뒤에서는 원래 IP 헤더를 쓴다
+  const direct = req.socket.remoteAddress ?? '?';
+  // Cloudflare 터널·개발 프록시는 이 PC(루프백)에서 접속하므로 그때만 원래 IP 헤더를 믿는다.
+  // 같은 와이파이에서 포트로 바로 들어온 사람이 헤더를 꾸며 속도 제한을 피하지 못하게 (D-052)
+  if (!/^(127\.|::1$|::ffff:127\.)/.test(direct)) return direct;
   const h = req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'];
   const v = Array.isArray(h) ? h[0] : h;
-  return (v?.split(',')[0]?.trim() || req.socket.remoteAddress) ?? '?';
+  return v?.split(',')[0]?.trim() || direct;
 }
 
 /** /api/* 요청이면 처리하고 true */

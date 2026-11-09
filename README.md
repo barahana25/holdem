@@ -2,8 +2,8 @@
 
 텍사스 홀덤. 컴퓨터 AI(쉬움·보통·어려움)와 1대1로 대전하거나, 온라인 방에서 친구들과 2~10명이 대전하고, 경기 후 AI 코치가 내 결정을 체스 복기처럼 평가합니다.
 
-- 족보 판별(비트마스크, 초당 약 800만 회), 실시간 승률(몬테카를로 + 완전 탐색, Web Worker, 95% 신뢰구간)
-- 승률·팟 오즈·기대값 기반 AI 3단계, 판단 근거 패널
+- 족보 판별(비트마스크, 초당 약 800만 회), 실시간 승률(몬테카를로 + 완전 탐색, Web Worker, 오차는 벤치마크로 검증)
+- 승률·팟 오즈·기대값 기반 AI 3단계, 판단 근거 패널(켜면 AI 패 공개)
 - 기록 저장(IndexedDB), 통계·169 히트맵·일/주/월 집계, 리플레이
 - AI 코치: 결정별 판정(탁월 ~ 블런더)·정확도·약점 리포트·안내 복기
 - 온라인 2~10명: 서버가 덱을 쥐고 각자 자기 카드만 받음, 사이드 팟, 런잇 트와이스, 토너먼트/캐시(리바이)
@@ -13,6 +13,8 @@
 설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md)
 
 ## 실행
+
+Node.js 22.13 이상이 필요합니다(서버 DB가 내장 `node:sqlite`를 씁니다).
 
 ```bash
 npm install
@@ -29,9 +31,24 @@ npm run share
 
 Windows에서는 `홀덤서버_켜기.bat`을 더블클릭해도 됩니다(처음이면 `npm install`부터).
 
-빌드 → 서버(5300, `dist` 정적 파일 + WebSocket 한 프로세스) → Cloudflare 빠른 터널 순서로 실행하고 `https://xxxx.trycloudflare.com` 주소를 출력합니다. 주소는 실행할 때마다 바뀌며 `data/share-url.txt`에도 남습니다. PC가 켜져 있는 동안 누구나 접속해 온라인 대전까지 할 수 있습니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다.
+빌드 → 서버(5300, `dist` 정적 파일 + WebSocket 한 프로세스) → Cloudflare 빠른 터널 순서로 실행하고 `https://xxxx.trycloudflare.com` 주소를 출력합니다. 주소는 실행할 때마다 바뀌며 `data/share-url.txt`에도 남습니다. PC가 켜져 있는 동안 누구나 접속해 온라인 대전까지 할 수 있습니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다(Windows: `winget install --id Cloudflare.cloudflared`). 없거나 Node가 낮으면 시작 전에 알려 주고 멈춥니다. 공개 모드의 서버는 127.0.0.1에만 열려 터널로만 들어옵니다.
 
 서버 데이터는 `data/holdem.db`(SQLite, 계정·전적)와 `data/rooms.json`(진행 중인 방 — 서버를 다시 띄우면 게임이 이어집니다). 운영 모드만 로컬에서 확인하려면 `npm run build && npm start` (http://localhost:5200).
+
+## 보안·공정성 Q&A
+
+| 질문 | 답 (근거) |
+|---|---|
+| AI가 내 패를 보고 치나? | 아니다. AI가 받는 것은 자기 시점(자기 카드 2장·보드·스택·행동 기록)뿐이다(`toPlayerView`·`toMultiView`, AI 정보 은닉 테스트). 판단 근거를 켜면 AI 패가 공개되므로 그 패로 계산한 승률인지 직접 확인할 수 있다. |
+| 온라인에서 남의 패를 훔쳐볼 수 있나? | 덱과 시드는 서버에만 있고 각자 자기 카드만 받는다. 어떤 메시지에도 시드가 없음을 테스트로 확인한다(D-049). |
+| 컴퓨터 대전은 개발자 도구로 AI 패가 보이지 않나? | 보인다. 혼자 하는 연습 모드라 덱이 브라우저에 있다. 서버 랭킹·전적에는 들어가지 않고, 어차피 판단 근거 토글로 공개되는 정보다. |
+| 셔플은 공정한가? | 시드는 OS 암호 난수 128비트, 덱은 sfc32 + Fisher–Yates. 52장이 첫 장에 나오는 빈도를 카이제곱으로 검정하는 테스트가 있다(`tests/engine/cards.test.ts`). |
+| 승률 숫자는 믿을 만한가? | 몬테카를로를 완전 탐색(참값)과 대조했다. 기본 20만 회의 평균 오차 0.1%p 미만(`results/mc_error.csv`). |
+| 부계정으로 랭킹을 올릴 수 있나? | 같은 계정은 한 방에 한 자리만 앉을 수 있고, 칩 선물이 오간 게임은 랭킹에 넣지 않는다(D-052). 캐시 게임도 랭킹 제외. |
+| 공개 서버를 공격하면? | 메시지 4KB·초당 20개, IP당 동시 연결 30개, 방 300개, 로그인 IP당 분당 10회, 입력 검증, 비밀번호 scrypt + 솔트, 화면은 React가 이스케이프. 숨김 경로(`.`·`@`로 시작)는 주지 않는다. |
+| 비밀번호 방을 무차별 대입하면? | 틀린 IP만 1분에 5번까지 — 4자리를 IP 하나로 다 시도하려면 약 33시간. 남이 일부러 틀려도 친구는 막히지 않는다(D-052). |
+| 한 사람이 안 하면 멈추나? | 차례 시간이 지나면 체크(가능하면) 또는 폴드. 끊긴 사람은 60초 동안 자리를 지킨다. |
+| 코치 판정이 정답인가? | 어려움 AI와 같은 1단계 기대값 모델의 판단이다. GTO 솔버와 대조하지는 않았고, 모델이 모르는 상황(깊은 스택 올인 등)은 손실 대신 "주의"로 표시한다. |
 
 ## 외부 자원
 

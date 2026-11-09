@@ -6,11 +6,31 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 const PORT = process.env.PORT ?? '5300';
 const CF = ['C:/Program Files (x86)/cloudflared/cloudflared.exe', 'C:/Program Files/cloudflared/cloudflared.exe'].find(existsSync) ?? 'cloudflared';
 
+// 시작 전에 준비물을 확인한다: 서버 DB(node:sqlite)는 Node 22.13 이상, 터널은 cloudflared
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  console.error(`Node.js ${process.versions.node}로는 서버를 띄울 수 없습니다. 22.13 이상(LTS 권장)을 https://nodejs.org 에서 설치하세요.`);
+  process.exit(1);
+}
+const hasCf = () => {
+  if (CF !== 'cloudflared') return true;
+  try {
+    execSync('cloudflared --version', { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+if (!hasCf()) {
+  console.error('cloudflared가 없습니다. 설치: winget install --id Cloudflare.cloudflared  (또는 https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ )');
+  process.exit(1);
+}
+
 console.log('1/3 빌드 중…');
 execSync('npm run build', { stdio: 'inherit' });
 
 console.log(`2/3 서버 시작 (포트 ${PORT})`);
-const server = spawn('npx', ['tsx', 'server/index.ts'], { stdio: 'inherit', shell: true, env: { ...process.env, PORT } });
+const server = spawn('npx', ['tsx', 'server/index.ts'], { stdio: 'inherit', shell: true, env: { ...process.env, PORT, HOST: '127.0.0.1' } });
 
 console.log('3/3 Cloudflare 터널 여는 중…');
 const tunnel = spawn(CF, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`]);
@@ -38,6 +58,10 @@ process.on('SIGTERM', stop);
 // 서버가 죽으면(포트가 이미 쓰이는 중 등) 빈 주소만 남지 않게 터널도 닫는다
 server.on('exit', (code) => {
   console.error(`서버 종료 (코드 ${code}). 포트 ${PORT}을 다른 프로그램이 쓰고 있는지 확인하세요`);
+  stop();
+});
+tunnel.on('error', (e) => {
+  console.error(`터널을 열 수 없습니다: ${e.message}`);
   stop();
 });
 tunnel.on('exit', (code) => {

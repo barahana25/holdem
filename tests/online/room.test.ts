@@ -577,6 +577,61 @@ describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
   });
 });
 
+describe('공개 서버 악용 방지 (D-052)', () => {
+  /** 두 사람이 매번 올인해 토너먼트를 끝낸다 (리바이 대기도 시계로 넘긴다) */
+  function playToEnd(room: Room, cs: Fake[], clock: ReturnType<typeof fakeClock>) {
+    for (let i = 0; i < 500 && room.status === 'playing'; i++) {
+      const h = room.match!.hand;
+      if (h && !h.result && h.toAct !== null) room.act(cs[h.toAct]!, { type: 'allin' });
+      else clock.advance(NEXT_HAND_MS + REBUY_WAIT_MS);
+    }
+    expect(room.status).toBe('ended');
+  }
+
+  it('같은 계정은 한 방에 한 자리만 (탭 두 개로 두 자리 차지 방지), 손님끼리는 이름이 같아도 된다', () => {
+    const room = new Room('U', SETTINGS, fakeClock(), () => 's');
+    expect(room.join(Object.assign(fake('kim'), { userId: 7 }))).toBe(0);
+    expect(room.join(Object.assign(fake('kim'), { userId: 7 }))).toMatch(/이미 이 방에/);
+    expect(room.join(Object.assign(fake('lee'), { userId: 8 }))).toBe(1);
+    expect(room.join(fake('손님'))).toBe(2);
+    expect(room.join(fake('손님'))).toBe(3);
+  });
+
+  it('비밀번호 잠금은 틀린 사람(IP)에게만: 남이 일부러 5번 틀려도 친구는 들어온다', () => {
+    const clock = fakeClock();
+    const room = new Room('L', SETTINGS, clock, () => 's', '비밀 방', '0427');
+    expect(room.join(fake('host'))).toBe(0);
+    for (let i = 0; i < 5; i++) expect(room.join(Object.assign(fake('troll'), { ip: '1.1.1.1' }), '9999')).toMatch(/틀렸습니다/);
+    expect(room.join(Object.assign(fake('troll'), { ip: '1.1.1.1' }), '0427')).toMatch(/잠시 막혔/);
+    expect(room.join(Object.assign(fake('friend'), { ip: '2.2.2.2' }), '0427')).toBe(1);
+    clock.advance(60_001);
+    expect(room.join(Object.assign(fake('troll'), { ip: '1.1.1.1' }), '0427')).toBe(2);
+  });
+
+  it('칩 선물이 오간 토너먼트는 랭킹 훅에 넣지 않는다 (부계정으로 칩 몰아주기 방지), 저장·복구해도 유지', () => {
+    // 선물 없는 게임은 평소처럼 랭킹에 들어간다
+    const plain = setup(2);
+    let rated = 0;
+    plain.room.hooks = { matchEnded: () => rated++ };
+    playToEnd(plain.room, plain.cs, plain.clock);
+    expect(rated).toBe(1);
+
+    const { room, cs, clock } = setup(2);
+    let gifted = 0;
+    let hands = 0;
+    playOut(room, cs);
+    room.donate(cs[0]!, 1, 500);
+    expect(room.snapshot().gifted).toBe(true);
+    // 서버를 다시 띄워도 표시가 남는다
+    const back = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), clock, () => 's');
+    for (const [i, c] of cs.entries()) expect(back.resume(room.snapshot().members[i]!.token, c)).toBe(true);
+    back.hooks = { matchEnded: () => gifted++, handEnded: () => hands++ };
+    playToEnd(back, cs, clock);
+    expect(gifted).toBe(0);
+    expect(hands).toBeGreaterThan(0); // 핸드 통계는 그대로 쌓인다
+  });
+});
+
 describe('덱 시드는 서버 밖으로 나가지 않는다', () => {
   it('시드를 알면 엔진 코드로 모든 카드를 재현할 수 있으므로 어떤 메시지에도 담기지 않는다', () => {
     const SEED = 'secret-seed-7f3a';
