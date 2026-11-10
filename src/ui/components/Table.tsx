@@ -86,20 +86,19 @@ export function Felt() {
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.16" />
           <stop offset="40%" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
-        {/* 펠트 노이즈 질감: 아주 옅은 알갱이 (정적 요소라 한 번만 그려진다) */}
-        <filter id={`grain-${id}`} x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" stitchTiles="stitch" />
-          <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.4 0" />
-        </filter>
-        <clipPath id={`felt-clip-${id}`}>
-          <rect x="44" y="84" width="912" height="472" rx="236" />
-        </clipPath>
+        {/* 펠트 직물 질감: 작은 점 타일 패턴 (feTurbulence는 10인 테이블 연출 중 프레임을 떨어뜨려 패턴으로 바꿨다) */}
+        <pattern id={`grain-${id}`} width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="1" cy="2" r="0.7" fill="#ffffff" fillOpacity="0.09" />
+          <circle cx="4.5" cy="5.5" r="0.7" fill="#ffffff" fillOpacity="0.07" />
+          <circle cx="5" cy="1" r="0.5" fill="#000000" fillOpacity="0.12" />
+          <circle cx="2.5" cy="4.5" r="0.5" fill="#000000" fillOpacity="0.1" />
+        </pattern>
       </defs>
       <rect x="30" y="70" width="940" height="500" rx="250" fill={`url(#rail-${id})`} />
       <rect x="30" y="70" width="940" height="500" rx="250" fill={`url(#rail-hi-${id})`} />
       <rect x="37" y="77" width="926" height="486" rx="243" fill="none" stroke="#c4925e" strokeOpacity="0.55" strokeWidth="1.2" strokeDasharray="5 4.5" />
       <rect x="44" y="84" width="912" height="472" rx="236" fill={`url(#felt-${id})`} />
-      <rect x="44" y="84" width="912" height="472" rx="236" fill="#ffffff" fillOpacity="0.04" filter={`url(#grain-${id})`} clipPath={`url(#felt-clip-${id})`} />
+      <rect x="44" y="84" width="912" height="472" rx="236" fill={`url(#grain-${id})`} />
       <rect x="46" y="86" width="908" height="468" rx="234" fill="none" stroke="#000000" strokeOpacity="0.5" strokeWidth="5" />
       <rect x="70" y="108" width="860" height="424" rx="212" fill="none" stroke="#e8c36a" strokeOpacity="0.28" strokeWidth="2" />
       <text x="500" y="392" textAnchor="middle" fill="#ffffff" fillOpacity="0.07" fontSize="34" fontWeight="800" letterSpacing="8" fontFamily="Georgia, serif">
