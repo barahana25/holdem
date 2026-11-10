@@ -51,6 +51,7 @@ export function soundsForStep(step: VisualStep, prev: VisualState, next: VisualS
       return prev.cards.length ? ['swish'] : [];
     case 'revealHole':
     case 'revealBoard':
+    case 'revealOne':
       return ['flip'];
     case 'engine': {
       const e = step.event;

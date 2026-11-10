@@ -61,6 +61,12 @@ export interface VisualState {
   shuffling: boolean;
   log: LogEntry[];
   seq: number;
+  /** 이번 핸드에 올인한 좌석 (D-054: 테이블을 어둡게, 그 좌석에 스포트라이트) */
+  allIn: Pair<boolean>;
+  /** 시작 칩 — 큰 승리(팟이 그 절반 이상) 판정 기준 */
+  startStack: number;
+  /** 방금 팟을 가져간 좌석 (승리 연출). big = 시작 칩의 절반 이상 또는 올인 쇼다운 승리 */
+  lastWin: { seats: Seat[]; amount: number; big: boolean; seq: number } | null;
 }
 
 export type VisualStep =
@@ -68,7 +74,9 @@ export type VisualStep =
   | { kind: 'shuffle' }
   | { kind: 'cleanup' }
   | { kind: 'revealHole'; seat: Seat }
-  | { kind: 'revealBoard'; count: number };
+  | { kind: 'revealBoard'; count: number }
+  /** 올인 런아웃: 보드 한 장을 천천히 뒤집는다 (D-054) */
+  | { kind: 'revealOne'; index: number };
 
 export function initialVisual(stacks: Pair<number> = [0, 0]): VisualState {
   return {
@@ -78,7 +86,22 @@ export function initialVisual(stacks: Pair<number> = [0, 0]): VisualState {
     street: 'preflop', board: [],
     showdown: null, result: null, matchWinner: null,
     shuffling: false, log: [], seq: 0,
+    allIn: [false, false], startStack: Math.max(...stacks), lastWin: null,
   };
+}
+
+/**
+ * 올인 런아웃의 첫 street 이벤트 위치 (없으면 -1).
+ * 더 행동할 사람이 없어 남은 보드를 한꺼번에 까는 경우 = 마지막 행동 뒤에 행동 없이 보드가 깔리고 쇼다운이 온다.
+ */
+export function runoutStart(events: readonly { t: string }[]): number {
+  const sd = events.findIndex((e) => e.t === 'showdown');
+  if (sd < 0) return -1;
+  let lastAction = -1;
+  events.forEach((e, i) => {
+    if (e.t === 'action' && i < sd) lastAction = i;
+  });
+  return events.findIndex((e, i) => e.t === 'street' && i > lastAction && i < sd);
 }
 
 /**
@@ -89,14 +112,22 @@ export function initialVisual(stacks: Pair<number> = [0, 0]): VisualState {
 export function expandEvents(events: readonly GameEvent[], opts: { revealOpponent: boolean }): VisualStep[] {
   const steps: VisualStep[] = [];
   let holes = 0;
-  for (const e of events) {
+  // 올인 런아웃(D-054): 남은 보드를 깔기 전에 양쪽 카드를 공개하고, 보드는 한 장씩 천천히
+  const runout = runoutStart(events);
+  events.forEach((e, i) => {
+    if (i === runout && !opts.revealOpponent) steps.push({ kind: 'revealHole', seat: 1 });
     steps.push({ kind: 'engine', event: e });
     if (e.t === 'hole' && ++holes === 4) {
       steps.push({ kind: 'revealHole', seat: 0 });
       if (opts.revealOpponent) steps.push({ kind: 'revealHole', seat: 1 });
     }
-    if (e.t === 'street') steps.push({ kind: 'revealBoard', count: e.cards.length });
-  }
+    if (e.t === 'street') {
+      if (runout >= 0 && i >= runout) {
+        const start = e.board.length - e.cards.length;
+        e.cards.forEach((_, k) => steps.push({ kind: 'revealOne', index: start + k }));
+      } else steps.push({ kind: 'revealBoard', count: e.cards.length });
+    }
+  });
   return steps;
 }
 
@@ -119,17 +150,21 @@ const BASE_MS: Record<string, number> = {
   matchEnd: 0,
 };
 
-/** 이 단계가 끝날 때까지 기다릴 시간 (속도 1 기준, ms) */
-export function stepDuration(step: VisualStep): number {
+/** 이 단계가 끝날 때까지 기다릴 시간 (속도 1 기준, ms). next: 단계를 반영한 뒤 상태 (큰 승리면 award를 더 길게) */
+export function stepDuration(step: VisualStep, next?: VisualState): number {
   switch (step.kind) {
     case 'engine': {
       const e = step.event;
       if (e.t === 'action' && e.kind === 'fold') return BASE_MS.fold!;
       if (e.t === 'street') return BASE_MS.street! + 110 * e.cards.length;
+      if (e.t === 'award' && next?.lastWin?.big) return BASE_MS.award! + 1100;
       return BASE_MS[e.t] ?? 300;
     }
     case 'revealBoard':
       return 420 + 130 * (step.count - 1);
+    case 'revealOne':
+      // 플랍 석 장은 조금 빠르게, 턴·리버는 뜸을 들인다
+      return step.index < 3 ? 700 : 950;
     default:
       return BASE_MS[step.kind]!;
   }
@@ -179,6 +214,8 @@ export function applyStep(prev: VisualState, step: VisualStep): VisualState {
       v.badges = [null, null];
       v.showdown = null;
       v.result = null;
+      v.lastWin = null;
+      v.allIn = [false, false];
       return v;
 
     case 'revealHole':
@@ -190,6 +227,10 @@ export function applyStep(prev: VisualState, step: VisualStep): VisualState {
       v.cards = v.cards.map((c) => (c.loc.at === 'board' && c.loc.index >= from ? { ...c, faceUp: true } : c));
       return v;
     }
+
+    case 'revealOne':
+      v.cards = v.cards.map((c) => (c.loc.at === 'board' && c.loc.index === step.index ? { ...c, faceUp: true } : c));
+      return v;
 
     case 'engine':
       return applyEvent(v, step.event, id);
@@ -206,11 +247,13 @@ function applyEvent(v: VisualState, e: GameEvent, id: (p: string) => string): Vi
         cards: [], chips: [], badges: [null, null],
         street: 'preflop', board: [], showdown: null, result: null, shuffling: false,
         log: [{ kind: 'street', text: `핸드 #${e.handNo} · 블라인드 ${won(e.sb)}/${won(e.bb)}` }],
+        allIn: [false, false], lastWin: null, startStack: v.startStack || Math.max(...e.stacks),
       };
 
     case 'blind':
       v.stacks[e.seat] -= e.amount;
       v.bets[e.seat] += e.amount;
+      if (e.allIn) v.allIn[e.seat] = true;
       v.chips = [...v.chips, { id: id('blind'), amount: e.amount, from: seatChip(e.seat), loc: betChip(e.seat) }];
       v.badges[e.seat] = { text: `${e.kind.toUpperCase()} ${won(e.amount)}`, kind: 'blind' };
       v.log = [...v.log, { kind: 'act', seat: e.seat, text: `${e.kind === 'sb' ? '스몰' : '빅'} 블라인드 ${won(e.amount)}${e.allIn ? ' (올인)' : ''}`, tone: 'blind' }];
@@ -226,6 +269,7 @@ function applyEvent(v: VisualState, e: GameEvent, id: (p: string) => string): Vi
     case 'action': {
       v.stacks[e.seat] -= e.amount;
       v.bets[e.seat] = e.to;
+      if (e.allIn) v.allIn[e.seat] = true;
       if (e.amount > 0) v.chips = [...v.chips, { id: id('bet'), amount: e.amount, from: seatChip(e.seat), loc: betChip(e.seat) }];
       v.badges[e.seat] = e.allIn
         ? { text: `올인 ${won(e.to)}`, kind: 'allin' }
@@ -306,6 +350,10 @@ function applyEvent(v: VisualState, e: GameEvent, id: (p: string) => string): Vi
       v.chips = pot.length ? [...others, ...flights] : others;
       v.stacks = [...e.stacks];
       v.pot = 0;
+      // 승리 연출 (D-054): 혼자 가져간 팟이 시작 칩의 절반 이상이거나 올인 쇼다운이면 큰 승리
+      const winSeats = ([0, 1] as Seat[]).filter((s) => e.won[s] > 0);
+      const amount = Math.max(e.won[0], e.won[1]);
+      v.lastWin = { seats: winSeats, amount, big: e.winner !== 'split' && (amount >= v.startStack / 2 || (!!v.showdown && (v.allIn[0] || v.allIn[1]))), seq: v.seq };
       if (e.winner === 'split') v.badges = [{ text: '찹', kind: 'win' }, { text: '찹', kind: 'win' }];
       else v.badges[e.winner] = { text: `+${won(e.won[e.winner])}`, kind: 'win' };
       v.log = [

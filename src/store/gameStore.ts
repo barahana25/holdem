@@ -75,7 +75,7 @@ export const useGame = create<GameStore>()((set, get) => {
       set({ visual });
       if (useSettings.getState().sound) playSounds(soundsForStep(step, prev, visual), useSettings.getState().voice);
       onStepShown(step, visual);
-      const ms = scaled(stepDuration(step), speed());
+      const ms = scaled(stepDuration(step, visual), speed());
       if (ms > 0) await sleep(ms);
       // 그 사이 새 매치가 시작됐으면 이 루프는 조용히 끝낸다 (pumping은 새 루프가 쓰고 있다)
       if (gen !== generation) return;

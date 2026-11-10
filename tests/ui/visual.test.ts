@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCards } from '../../src/engine/cards';
 import { applyAction, createMatch, DEFAULT_CONFIG, type GameEvent, type MatchState, startHand } from '../../src/engine/game';
-import { applyStep, expandEvents, initialVisual, type VisualState, type VisualStep } from '../../src/ui/director/visual';
+import { applyStep, expandEvents, initialVisual, runoutStart, stepDuration, type VisualState, type VisualStep } from '../../src/ui/director/visual';
 import { stackDeck } from '../engine/gameHelpers';
 
 // 연출 감독: 엔진 이벤트를 따라가면 화면 상태가 엔진 상태와 같은 곳에 도착해야 한다
@@ -89,5 +89,51 @@ describe('연출 감독', () => {
     v = applyStep(v, { kind: 'cleanup' });
     expect(v.cards.every((c) => c.loc.at === 'deck' && !c.faceUp)).toBe(true);
     expect(v.chips).toEqual([]);
+  });
+
+  // ── 올인·승리 연출 (D-054) ──
+  it('올인 런아웃: 보드를 깔기 전에 상대 카드를 공개하고, 보드는 한 장씩(revealOne) 뒤집는다', () => {
+    let { m, v } = setup();
+    ({ m, v } = step(m, v, 0, { type: 'allin' }));
+    expect(v.allIn).toEqual([true, false]);
+    const r = applyAction(m, 1, { type: 'call' });
+    const steps = expandEvents(r.events, { revealOpponent: false });
+    const firstStreet = steps.findIndex((s) => s.kind === 'engine' && s.event.t === 'street');
+    expect(steps[firstStreet - 1]).toEqual({ kind: 'revealHole', seat: 1 });
+    expect(steps.filter((s) => s.kind === 'revealOne').map((s) => (s.kind === 'revealOne' ? s.index : -1))).toEqual([0, 1, 2, 3, 4]);
+    expect(steps.some((s) => s.kind === 'revealBoard')).toBe(false);
+    // 플랍 한 장은 턴·리버보다 짧다
+    expect(stepDuration({ kind: 'revealOne', index: 0 })).toBeLessThan(stepDuration({ kind: 'revealOne', index: 4 }));
+    // 한 장씩 뒤집힌다
+    const upTo = (k: number) => run(steps.slice(0, k + 1), v).cards.filter((c) => c.loc.at === 'board' && c.faceUp).length;
+    const idx = steps.map((s, i) => (s.kind === 'revealOne' ? i : -1)).filter((i) => i >= 0);
+    expect(idx.map(upTo)).toEqual([1, 2, 3, 4, 5]);
+    const end = run(steps, v);
+    expect(end.allIn).toEqual([true, true]);
+    expect(end.stacks).toEqual(r.state.stacks);
+    // 올인 쇼다운 승리 = 큰 승리, award 단계가 더 길다
+    expect(end.lastWin).toMatchObject({ seats: [0], amount: 100_000, big: true });
+    const award = steps.find((s) => s.kind === 'engine' && s.event.t === 'award')!;
+    expect(stepDuration(award, end)).toBeGreaterThan(stepDuration(award));
+  });
+
+  it('체크·콜로 간 쇼다운은 런아웃이 아니고, 작은 팟은 큰 승리가 아니다', () => {
+    let { m, v } = setup();
+    ({ m, v } = step(m, v, 0, { type: 'call' }));
+    ({ m, v } = step(m, v, 1, { type: 'check' }));
+    for (let i = 0; i < 6 && !m.hand!.result; i++) ({ m, v } = step(m, v, m.hand!.toAct!, { type: 'check' }));
+    expect(m.hand!.result).toBeTruthy();
+    expect(v.allIn).toEqual([false, false]);
+    expect(v.lastWin).toMatchObject({ amount: 1000, big: false });
+    // 정리하면 승리 연출 상태가 비워진다
+    expect(applyStep(v, { kind: 'cleanup' }).lastWin).toBeNull();
+  });
+
+  it('런아웃 판별: 마지막 행동 뒤 행동 없이 보드가 깔리고 쇼다운이 오는 경우만', () => {
+    const t = (ts: string[]) => runoutStart(ts.map((t) => ({ t })));
+    expect(t(['action', 'collect', 'burn', 'street', 'burn', 'street', 'showdown', 'award'])).toBe(3);
+    expect(t(['action', 'action', 'showdown', 'award'])).toBe(-1);
+    expect(t(['action', 'collect', 'burn', 'street'])).toBe(-1);
+    expect(t(['blind', 'blind', 'hole', 'burn', 'street', 'showdown'])).toBe(3 + 1);
   });
 });

@@ -153,7 +153,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
       set({ visual });
       if (useSettings.getState().sound) playSounds(multiSoundsForStep(step, prev), useSettings.getState().voice);
       onStepShown(step, visual);
-      const ms = scaled(multiStepDuration(step), useSettings.getState().animSpeed);
+      const ms = scaled(multiStepDuration(step, visual), useSettings.getState().animSpeed);
       if (ms > 0) await sleep(ms);
       if (gen !== generation) return;
     }

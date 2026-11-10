@@ -10,6 +10,12 @@ import { AnimatedNumber } from './AnimatedNumber';
 import { ChipStack } from './ChipStack';
 import { CardBack, CardFace } from './PlayingCard';
 import { SeatAvatar, SeatPlate, type SeatRing } from './Seat';
+import { BigWinBanner, ChipBurst } from './WinFx';
+
+/** 무대 전체에 붙는 연출 클래스: 올인이면 어둡게(결과가 나오면 해제), 애니메이션을 끄면 no-anim */
+export function stageFxClass(allIn: boolean, settled: boolean, speed: number): string {
+  return [allIn && !settled ? 'allin' : '', speed <= 0 ? 'no-anim' : ''].filter(Boolean).join(' ');
+}
 
 /** fit일 때 테이블이 이보다 낮아지지는 않는다 (아주 낮은 창에서는 차라리 스크롤) */
 const FIT_MIN_H = 300;
@@ -19,7 +25,7 @@ const FIT_MIN_H = 300;
  * fit: 게임 화면 — 창 높이에도 맞춰, 테이블 아래의 행동 버튼(.table-col 안에서 무대 아래에 오는 것)이 스크롤 없이 보이게 줄인다.
  *      아래 영역 높이는 차례마다 조금씩 달라지므로 가장 컸던 값을 쓰고(테이블이 들썩이지 않게), 창·폭이 바뀔 때만 다시 잰다.
  */
-export function Stage({ children, fit = false }: { children: ReactNode; fit?: boolean }) {
+export function Stage({ children, fit = false, className = '' }: { children: ReactNode; fit?: boolean; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
@@ -51,7 +57,7 @@ export function Stage({ children, fit = false }: { children: ReactNode; fit?: bo
   }, [fit]);
   return (
     <div ref={ref} className="stage-outer" style={{ height: STAGE.h * scale, ...(fit ? { width: STAGE.w * scale, margin: '0 auto' } : {}) }}>
-      <div className="stage" style={{ width: STAGE.w, height: STAGE.h, transform: `scale(${scale})` }}>
+      <div className={`stage${className ? ` ${className}` : ''}`} style={{ width: STAGE.w, height: STAGE.h, transform: `scale(${scale})` }}>
         {children}
       </div>
     </div>
@@ -214,13 +220,16 @@ function SeatPanel({ seat, v, thinking, turn = false, name }: { seat: Seat; v: V
   const board = v.cards.filter((c) => c.loc.at === 'board' && c.faceUp).map((c) => c.card);
   const label = hole.length === 2 ? currentHandLabel(hole, board) : null;
   const sdScore = v.showdown?.scores[seat];
-  const isWinner = v.result && (v.result.winner === seat || v.result.winner === 'split');
+  // 팟이 도착한 순간(award)부터 승자 — 결과 배너(handEnd)보다 먼저 빛난다
+  const isWinner = v.lastWin?.seats.includes(seat) || (v.result && (v.result.winner === seat || v.result.winner === 'split'));
   const folded = !!v.result && v.result.endedBy === 'fold' && v.result.winner !== seat;
+  const allIn = v.allIn[seat] && !v.lastWin;
   // 1대1 상대는 봇 — 아바타는 로봇, 사람(리플레이의 온라인 상대)은 이름 해시
   const shownName = seat === 0 ? '플레이어' : (name ?? '🤖 컴퓨터');
   const ring: SeatRing = thinking ? { kind: 'thinking' } : turn ? { kind: 'turn' } : null;
   return (
-    <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}${turn ? ' turn' : ''}${folded ? ' folded' : ''}`} style={{ left: pos.x, top: pos.y }}>
+    <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}${turn ? ' turn' : ''}${folded ? ' folded' : ''}${allIn ? ' allin' : ''}`} style={{ left: pos.x, top: pos.y }}>
+      {v.lastWin?.seats.includes(seat) && <ChipBurst x={75} y={30} seq={v.lastWin.seq} />}
       <SeatAvatar name={shownName} me={seat === 0} ring={ring} />
       <SeatPlate
         name={shownName.replace(/^🤖 /, '')}
@@ -288,7 +297,7 @@ export function Table({ visual: v, thinking = null, turn = null, oppName, reveal
   }
 
   return (
-    <Stage fit={fit}>
+    <Stage fit={fit} className={stageFxClass(v.allIn[0] || v.allIn[1], !!v.lastWin, speed)}>
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} />
       {v.cards.map((c) => (
@@ -327,6 +336,8 @@ export function Table({ visual: v, thinking = null, turn = null, oppName, reveal
       </AnimatePresence>
       <SeatPanel seat={1} v={v} thinking={thinking === 1} turn={turn === 1} name={oppName} />
       <SeatPanel seat={0} v={v} thinking={false} turn={turn === 0} />
+      {/* BIG WIN은 내가(좌석 0) 가져갔을 때만 — 상대의 큰 승리는 결과 배너로 충분하다 */}
+      {v.lastWin?.big && v.lastWin.seats.includes(0) && <BigWinBanner amount={v.lastWin.amount} seq={v.lastWin.seq} />}
       <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} oppName={oppName} />}</AnimatePresence>
     </Stage>
   );

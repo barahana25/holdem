@@ -2,6 +2,7 @@ import { type Card, formatCard } from '../../engine/cards';
 import type { MEvent, MHandResult, Street } from '../../engine/multi';
 import { HIDDEN_CARD } from '../../online/protocol';
 import { type SoundName, voiceFor } from '../sound/sounds';
+import { runoutStart } from './visual';
 
 // 다인원 연출 감독 (D-037): 1대1 연출(visual.ts)과 같은 방식 — 엔진 이벤트를 한 단계씩 화면 상태에 반영하는 순수 함수.
 // 좌석은 "나 = 0"으로 회전된 번호. 남의 홀카드는 가려진 값(HIDDEN_CARD)으로 오고 쇼다운에서 실제 카드로 바뀐다.
@@ -69,6 +70,12 @@ export interface MVisualState {
   shuffling: boolean;
   log: MLogEntry[];
   seq: number;
+  /** 이번 핸드에 올인한 좌석 (D-054) */
+  allIn: boolean[];
+  /** 시작 칩 — 큰 승리 판정 기준 */
+  startStack: number;
+  /** 방금 팟을 가져간 좌석 (승리 연출). big = 혼자 가져간 팟이 시작 칩의 절반 이상 또는 올인 쇼다운 */
+  lastWin: { seats: number[]; amount: number; big: boolean; seq: number } | null;
 }
 
 export type MVisualStep =
@@ -78,7 +85,11 @@ export type MVisualStep =
   | { kind: 'revealMine' }
   | { kind: 'revealBoard'; count: number }
   /** 핸드가 끝난 뒤 누군가 카드를 보여줌 (D-040) */
-  | { kind: 'show'; seat: number; cards: Card[] };
+  | { kind: 'show'; seat: number; cards: Card[] }
+  /** 올인 런아웃 (D-054): 남은 보드를 깔기 전에 쇼다운에 나올 카드를 미리 공개 */
+  | { kind: 'revealAll'; hands: { seat: number; hole: Card[] }[] }
+  /** 올인 런아웃: 보드 한 장을 천천히 */
+  | { kind: 'revealOne'; index: number };
 
 export function initialMultiVisual(n: number, stacks: number[] = Array(n).fill(0)): MVisualState {
   return {
@@ -89,17 +100,27 @@ export function initialMultiVisual(n: number, stacks: number[] = Array(n).fill(0
     inHand: Array(n).fill(false), folded: Array(n).fill(false), out: Array(n).fill(false),
     shownScores: Array(n).fill(null), result: null, matchWinner: null,
     shuffling: false, log: [], seq: 0,
+    allIn: Array(n).fill(false), startStack: Math.max(0, ...stacks), lastWin: null,
   };
 }
 
 /** 이벤트 → 연출 단계. 내 카드 2장이 놓이면(마지막 홀카드 뒤) 내 카드를 뒤집는다 (관전자는 내 카드가 없다) */
 export function expandMultiEvents(events: readonly MEvent[], opts: { spectator?: boolean } = {}): MVisualStep[] {
   const steps: MVisualStep[] = [];
-  for (const e of events) {
+  // 올인 런아웃(D-054): 쇼다운에 공개될 카드(서버가 보낸 것만)를 먼저 뒤집고, 남은 보드는 한 장씩 천천히
+  const runout = runoutStart(events);
+  const sd = events.find((e) => e.t === 'showdown');
+  events.forEach((e, i) => {
+    if (i === runout && sd && sd.t === 'showdown') steps.push({ kind: 'revealAll', hands: sd.hands.map((h) => ({ seat: h.seat, hole: h.hole })) });
     steps.push({ kind: 'engine', event: e });
     if (!opts.spectator && e.t === 'hole' && e.seat === 0 && e.index === 1) steps.push({ kind: 'revealMine' });
-    if (e.t === 'street') steps.push({ kind: 'revealBoard', count: e.cards.length });
-  }
+    if (e.t === 'street') {
+      if (runout >= 0 && i >= runout) {
+        const start = e.board.length - e.cards.length;
+        e.cards.forEach((_, k) => steps.push({ kind: 'revealOne', index: start + k }));
+      } else steps.push({ kind: 'revealBoard', count: e.cards.length });
+    }
+  });
   return steps;
 }
 
@@ -109,15 +130,18 @@ const BASE_MS: Record<string, number> = {
   showdown: 1500, award: 1200, handEnd: 150, playerOut: 300, matchEnd: 0, donate: 900,
 };
 
-export function multiStepDuration(step: MVisualStep): number {
+/** next: 단계를 반영한 뒤 상태 (큰 승리면 award를 더 길게) */
+export function multiStepDuration(step: MVisualStep, next?: MVisualState): number {
   if (step.kind === 'engine') {
     const e = step.event;
     if (e.t === 'action' && e.kind === 'fold') return BASE_MS.fold!;
     if (e.t === 'street') return BASE_MS.street! + 110 * e.cards.length;
+    if (e.t === 'award' && next?.lastWin?.big) return BASE_MS.award! + 1100;
     return BASE_MS[e.t] ?? 300;
   }
   if (step.kind === 'revealBoard') return 400 + 130 * (step.count - 1);
-  if (step.kind === 'show') return 450;
+  if (step.kind === 'show' || step.kind === 'revealAll') return 500;
+  if (step.kind === 'revealOne') return step.index < 3 ? 700 : 950;
   return BASE_MS[step.kind]!;
 }
 
@@ -142,6 +166,7 @@ export function applyMultiStep(prev: MVisualState, step: MVisualStep): MVisualSt
     badges: prev.badges.slice(),
     folded: prev.folded.slice(),
     out: prev.out.slice(),
+    allIn: prev.allIn.slice(),
     chips: settleChips(prev.chips, prev.seq),
   };
   const id = (p: string) => `${p}-${v.seq}`;
@@ -155,6 +180,8 @@ export function applyMultiStep(prev: MVisualState, step: MVisualStep): MVisualSt
       v.badges = v.badges.map((b) => (b?.kind === 'out' ? b : null));
       v.result = null;
       v.shownScores = v.shownScores.map(() => null);
+      v.lastWin = null;
+      v.allIn = v.allIn.map(() => false);
       return v;
     case 'revealMine':
       v.cards = v.cards.map((c) => (c.loc.at === 'hole' && c.loc.seat === 0 ? { ...c, faceUp: true } : c));
@@ -162,6 +189,19 @@ export function applyMultiStep(prev: MVisualState, step: MVisualStep): MVisualSt
     case 'revealBoard': {
       const from = v.board.length - step.count;
       v.cards = v.cards.map((c) => (c.loc.at === 'board' && c.loc.index >= from ? { ...c, faceUp: true } : c));
+      return v;
+    }
+    case 'revealOne':
+      v.cards = v.cards.map((c) => (c.loc.at === 'board' && c.loc.index === step.index ? { ...c, faceUp: true } : c));
+      return v;
+    case 'revealAll': {
+      const hands = new Map(step.hands.map((h) => [h.seat, h.hole]));
+      v.cards = v.cards.map((c) => {
+        if (c.loc.at !== 'hole') return c;
+        const hole = hands.get(c.loc.seat);
+        if (!hole) return c;
+        return { ...c, card: c.card === HIDDEN_CARD ? hole[c.loc.index] ?? c.card : c.card, faceUp: true };
+      });
       return v;
     }
     case 'show': {
@@ -190,10 +230,12 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
         street: 'preflop', board: [], inHand: e.inHand.slice(), folded: Array(v.n).fill(false),
         shownScores: Array(v.n).fill(null), result: null, shuffling: false,
         log: [{ kind: 'street', text: `핸드 #${e.handNo} · 블라인드 ${won(e.sb)}/${won(e.bb)}` }],
+        allIn: Array(v.n).fill(false), lastWin: null, startStack: v.startStack || Math.max(0, ...e.stacks),
       };
     case 'blind':
       v.stacks[e.seat]! -= e.amount;
       v.bets[e.seat]! += e.amount;
+      if (e.allIn) v.allIn[e.seat] = true;
       v.chips = [...v.chips, { id: id('blind'), amount: e.amount, from: seatLoc(e.seat), loc: betLoc(e.seat) }];
       v.badges[e.seat] = { text: `${e.kind.toUpperCase()} ${won(e.amount)}`, kind: 'blind' };
       v.log = [...v.log, { kind: 'act', seat: e.seat, text: `${e.kind === 'sb' ? '스몰' : '빅'} 블라인드 ${won(e.amount)}${e.allIn ? ' (올인)' : ''}`, tone: 'blind' }];
@@ -204,6 +246,7 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
     case 'action': {
       v.stacks[e.seat]! -= e.amount;
       v.bets[e.seat] = e.to;
+      if (e.allIn) v.allIn[e.seat] = true;
       if (e.amount > 0) v.chips = [...v.chips, { id: id('bet'), amount: e.amount, from: seatLoc(e.seat), loc: betLoc(e.seat) }];
       const badge: MBadge = e.allIn
         ? { text: `올인 ${won(e.to)}`, kind: 'allin' }
@@ -279,6 +322,10 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
       v.stacks = e.stacks.slice();
       v.pot = 0;
       v.pots = [];
+      // 승리 연출 (D-054)
+      const winSeats = e.won.flatMap((w, s) => (w > 0 ? [s] : []));
+      const amount = Math.max(0, ...e.won);
+      v.lastWin = { seats: winSeats, amount, big: winSeats.length === 1 && (amount >= v.startStack / 2 || (v.street === 'showdown' && v.allIn.some(Boolean))), seq: v.seq };
       e.won.forEach((w, s) => {
         if (w > 0) v.badges[s] = { text: `+${won(w)}`, kind: 'win' };
       });
@@ -320,6 +367,8 @@ export function multiSoundsForStep(step: MVisualStep, prev: MVisualState): Sound
       return prev.cards.length ? ['swish'] : [];
     case 'revealMine':
     case 'revealBoard':
+    case 'revealOne':
+    case 'revealAll':
     case 'show':
       return ['flip'];
     case 'engine': {

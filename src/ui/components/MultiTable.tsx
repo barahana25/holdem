@@ -11,7 +11,8 @@ import { AnimatedNumber } from './AnimatedNumber';
 import { ChipStack } from './ChipStack';
 import { CardBack, CardFace } from './PlayingCard';
 import { SeatAvatar, SeatPlate, type SeatRing, useTimeLeft } from './Seat';
-import { Deck, Felt, Stage } from './Table';
+import { Deck, Felt, Stage, stageFxClass } from './Table';
+import { BigWinBanner, ChipBurst } from './WinFx';
 
 // 다인원 테이블 (D-037). 상태(MVisualState)만 받아 그린다 — 온라인 게임과 리플레이가 같이 쓴다.
 
@@ -66,7 +67,8 @@ function useTurnRing({ deadline, total }: { deadline: number | null; total: numb
 function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; turnMs: number; hero: number | null; reaction?: { emoji: string; id: number }; bubble?: { text: string; id: number } }) {
   const p = seatPos(seat, v.n);
   const badge = v.badges[seat];
-  const isWinner = !!v.result && (v.result.won[seat] ?? 0) > 0;
+  const isWinner = !!v.lastWin?.seats.includes(seat) || (!!v.result && (v.result.won[seat] ?? 0) > 0);
+  const allIn = !!v.allIn[seat] && !v.lastWin && !v.out[seat];
   const hole = v.cards.filter((c) => c.loc.at === 'hole' && c.loc.seat === seat && c.faceUp && c.card !== HIDDEN_CARD).map((c) => c.card);
   const board = v.cards.filter((c) => c.loc.at === 'board' && c.faceUp).map((c) => c.card);
   const score = v.shownScores[seat];
@@ -78,12 +80,14 @@ function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble
     turn ? 'turn' : '',
     isWinner ? 'winner' : '',
     v.out[seat] ? 'out' : '',
+    allIn ? 'allin' : '',
     v.folded[seat] || (v.handNo > 0 && !v.inHand[seat]) ? 'folded' : '',
     // 무대 맨 위 자리(1대1의 상대 등)는 말풍선을 위로 띄우면 잘린다 → 옆으로 (왼쪽 절반이면 오른쪽에, 오른쪽 절반이면 왼쪽에)
     seat !== hero && p.y < 120 ? (p.x <= 500 ? 'top-edge' : 'top-edge flip') : '',
   ].join(' ');
   return (
     <div className={cls} style={{ left: p.x, top: p.y }}>
+      {v.lastWin?.seats.includes(seat) && <ChipBurst x={seat === hero ? 88 : 75} y={30} seq={v.lastWin.seq} />}
       <SeatAvatar name={name} me={seat === hero} ring={turn ? ring : null} />
       <SeatPlate name={seat === hero ? `${name} (나)` : name} stack={v.stacks[seat] ?? 0} bb={v.bb} me={seat === hero} hand={label ? (score != null ? <b>{label}</b> : label) : undefined} />
       <div className="seat-float">
@@ -176,7 +180,7 @@ export function MultiTable({
     counts[c.loc] = k + 1;
   }
   return (
-    <Stage fit={fit}>
+    <Stage fit={fit} className={stageFxClass(v.allIn.some(Boolean), !!v.lastWin, speed)}>
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} pos={M_DECK} />
       {v.cards.map((c) => (
@@ -213,6 +217,8 @@ export function MultiTable({
       {Array.from({ length: v.n }, (_, s) => (
         <SeatBox key={s} v={v} seat={s} name={names[s] ?? `좌석 ${s + 1}`} turn={turnSeat === s} deadline={turnSeat === s ? deadline : null} turnMs={turnMs} hero={hero} reaction={reactions[s]} bubble={bubbles[s]} />
       ))}
+      {/* BIG WIN은 내 승리일 때만 (관전·리플레이 관전 시점은 누구든) */}
+      {v.lastWin?.big && (hero === null || v.lastWin.seats.includes(hero)) && <BigWinBanner amount={v.lastWin.amount} seq={v.lastWin.seq} y={300} />}
       <AnimatePresence>{v.result && <ResultBanner key={v.handNo} v={v} names={names} spectator={hero === null} />}</AnimatePresence>
     </Stage>
   );
