@@ -6,23 +6,23 @@ import type { CoachReport, DecisionReview, HandReview, MistakeTag, StreetStat, T
 export const TAG_INFO: Record<MistakeTag, { title: string; advice: string }> = {
   'loose-call': {
     title: '손해 콜',
-    advice: '콜 전에 확인: 승률 ≥ 팟 오즈(콜 ÷ (팟+콜))',
+    advice: '이길 가능성이 낮으면 콜하지 말고 접기',
   },
   'tight-fold': {
     title: '과한 폴드',
-    advice: '작은 베팅(½팟 이하)은 승률 25~33%면 콜',
+    advice: '작은 베팅에는 너무 쉽게 접지 않기',
   },
   passive: {
     title: '소극적 플레이',
-    advice: '승률 70%+ → 베팅으로 가치 뽑기',
+    advice: '패가 강하면 체크 대신 베팅하기',
   },
   aggressive: {
     title: '무리한 공격',
-    advice: '약한 패 공격 자제 · 블러핑은 상대 체크 뒤 가끔 · 리레이즈는 상위 15%',
+    advice: '약한 패로 크게 베팅하지 않기',
   },
   sizing: {
     title: '베팅 크기',
-    advice: '기본 ½~¾팟 · 올인은 SPR ≤ 4일 때만',
+    advice: '보통은 팟의 절반 정도로 베팅하기',
   },
 };
 

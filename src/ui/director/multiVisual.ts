@@ -10,8 +10,6 @@ export type MCardLoc =
   | { at: 'deck' }
   | { at: 'hole'; seat: number; index: 0 | 1 }
   | { at: 'board'; index: number }
-  /** 런잇 트와이스 두 번째 보드 (D-042) */
-  | { at: 'board2'; index: number }
   | { at: 'burn'; index: number }
   | { at: 'muck'; index: number };
 
@@ -37,7 +35,7 @@ export interface MVChips {
 
 export interface MBadge {
   text: string;
-  kind: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'blind' | 'win' | 'allin' | 'out' | 'gift' | 'rebuy';
+  kind: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'blind' | 'win' | 'allin' | 'out' | 'gift';
 }
 
 /** target: 행동의 상대 좌석 (칩 선물의 받는 사람) */
@@ -60,10 +58,6 @@ export interface MVisualState {
   badges: (MBadge | null)[];
   street: Street;
   board: Card[];
-  /** 런잇 트와이스 두 번째 보드 */
-  board2: Card[];
-  /** 좌석별 다시 산 횟수 (D-042) */
-  rebuys: number[];
   inHand: boolean[];
   folded: boolean[];
   /** 탈락·퇴장 */
@@ -83,7 +77,6 @@ export type MVisualStep =
   | { kind: 'cleanup' }
   | { kind: 'revealMine' }
   | { kind: 'revealBoard'; count: number }
-  | { kind: 'revealBoard2'; count: number }
   /** 핸드가 끝난 뒤 누군가 카드를 보여줌 (D-040) */
   | { kind: 'show'; seat: number; cards: Card[] };
 
@@ -92,7 +85,7 @@ export function initialMultiVisual(n: number, stacks: number[] = Array(n).fill(0
     n, handNo: 0, button: null, sb: 0, bb: 0, level: 0,
     stacks: stacks.slice(), bets: Array(n).fill(0), pot: 0, pots: [],
     cards: [], chips: [], badges: Array(n).fill(null),
-    street: 'preflop', board: [], board2: [], rebuys: Array(n).fill(0),
+    street: 'preflop', board: [],
     inHand: Array(n).fill(false), folded: Array(n).fill(false), out: Array(n).fill(false),
     shownScores: Array(n).fill(null), result: null, matchWinner: null,
     shuffling: false, log: [], seq: 0,
@@ -106,7 +99,6 @@ export function expandMultiEvents(events: readonly MEvent[], opts: { spectator?:
     steps.push({ kind: 'engine', event: e });
     if (!opts.spectator && e.t === 'hole' && e.seat === 0 && e.index === 1) steps.push({ kind: 'revealMine' });
     if (e.t === 'street') steps.push({ kind: 'revealBoard', count: e.cards.length });
-    if (e.t === 'street2') steps.push({ kind: 'revealBoard2', count: e.cards.length });
   }
   return steps;
 }
@@ -114,7 +106,7 @@ export function expandMultiEvents(events: readonly MEvent[], opts: { spectator?:
 const BASE_MS: Record<string, number> = {
   shuffle: 800, cleanup: 600, revealMine: 380, handStart: 600, blind: 320, hole: 90,
   action: 480, fold: 520, betReturned: 420, collect: 480, burn: 200, street: 280,
-  showdown: 1500, award: 1200, handEnd: 150, playerOut: 300, matchEnd: 0, donate: 900, street2: 500, rebuy: 700,
+  showdown: 1500, award: 1200, handEnd: 150, playerOut: 300, matchEnd: 0, donate: 900,
 };
 
 export function multiStepDuration(step: MVisualStep): number {
@@ -122,7 +114,6 @@ export function multiStepDuration(step: MVisualStep): number {
     const e = step.event;
     if (e.t === 'action' && e.kind === 'fold') return BASE_MS.fold!;
     if (e.t === 'street') return BASE_MS.street! + 110 * e.cards.length;
-    if (e.t === 'street2') return BASE_MS.street2! + 110 * e.cards.length;
     return BASE_MS[e.t] ?? 300;
   }
   if (step.kind === 'revealBoard') return 400 + 130 * (step.count - 1);
@@ -173,11 +164,6 @@ export function applyMultiStep(prev: MVisualState, step: MVisualStep): MVisualSt
       v.cards = v.cards.map((c) => (c.loc.at === 'board' && c.loc.index >= from ? { ...c, faceUp: true } : c));
       return v;
     }
-    case 'revealBoard2': {
-      const from = v.board2.length - step.count;
-      v.cards = v.cards.map((c) => (c.loc.at === 'board2' && c.loc.index >= from ? { ...c, faceUp: true } : c));
-      return v;
-    }
     case 'show': {
       // 가려진 홀카드를 실제 카드로 바꾸고 뒤집는다 (버림 더미에 간 카드는 그대로)
       v.cards = v.cards.map((c) =>
@@ -201,7 +187,7 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
         handNo: e.handNo, button: e.button, sb: e.sb, bb: e.bb, level: e.level,
         stacks: e.stacks.slice(), bets: Array(v.n).fill(0), pot: 0, pots: [],
         cards: [], chips: [], badges: v.out.map((o) => (o ? { text: '탈락', kind: 'out' as const } : null)),
-        street: 'preflop', board: [], board2: [], inHand: e.inHand.slice(), folded: Array(v.n).fill(false),
+        street: 'preflop', board: [], inHand: e.inHand.slice(), folded: Array(v.n).fill(false),
         shownScores: Array(v.n).fill(null), result: null, shuffling: false,
         log: [{ kind: 'street', text: `핸드 #${e.handNo} · 블라인드 ${won(e.sb)}/${won(e.bb)}` }],
       };
@@ -265,20 +251,6 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
       v.log = [...v.log, { kind: 'street', text: `${STREET_TEXT[e.street]} · ${e.cards.map(formatCard).join(' ')}` }];
       return v;
     }
-    case 'street2': {
-      // 런잇 트와이스: 두 번째 보드는 첫 보드 아래 줄. 첫 보드와 같은 앞부분은 그리지 않는다 (같은 카드)
-      const shared = 5 - (e.board.length - e.cards.length === 0 ? 5 : 5);
-      void shared;
-      const start = e.board.length - e.cards.length;
-      v.cards = [
-        ...v.cards,
-        ...e.cards.map((card, i) => ({ id: `d${start + i}`, card, loc: { at: 'board2', index: start + i } as MCardLoc, faceUp: false, highlight: false, dim: false, z: 30 + start + i })),
-      ];
-      v.board2 = e.board.slice();
-      if (start === 0 || v.board2.length === e.cards.length) v.log = [...v.log, { kind: 'street', text: '🔁 런잇 트와이스 — 두 번째 보드' }];
-      v.log = [...v.log, { kind: 'street', text: `두 번째 보드 · ${e.cards.map(formatCard).join(' ')}` }];
-      return v;
-    }
     case 'showdown': {
       // 가려진 카드를 실제 카드로 바꾸고 뒤집는다. 가장 강한 손의 5장을 강조
       const best = Math.max(...e.hands.map((h) => h.score));
@@ -298,12 +270,6 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
       });
       v.shownScores = v.shownScores.map((_, s) => shown.get(s)?.score ?? null);
       v.street = 'showdown';
-      if (e.second) {
-        // 두 번째 보드의 승자 카드 강조 (두 번째 보드 줄만)
-        const best2 = Math.max(...e.second.map((h) => h.score));
-        const hl2 = new Set(e.second.filter((h) => h.score === best2).flatMap((h) => h.bestFive));
-        v.cards = v.cards.map((c) => (c.loc.at === 'board2' ? { ...c, highlight: hl2.has(c.card), dim: !hl2.has(c.card) } : c));
-      }
       return v;
     }
     case 'award': {
@@ -318,8 +284,7 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
       });
       e.pots.forEach((p, i) => {
         const who = p.winners;
-        // 런잇 트와이스면 팟마다 [첫 보드, 두 번째 보드] 순서로 둘씩
-        const label = v.board2.length ? (i % 2 === 0 ? '1번 보드 ' : '2번 보드 ') : e.pots.length > 1 ? (p === e.pots[0] ? '메인 ' : '사이드 ') : '';
+        const label = e.pots.length > 1 ? (i === 0 ? '메인 ' : '사이드 ') : '';
         v.log = [...v.log, who.length === 1 ? { kind: 'act', seat: who[0]!, text: `${label}팟 ${won(p.amount)} 획득`, tone: 'win' } : { kind: 'street', text: `${label}팟 ${won(p.amount)} ${who.length}명이 나눔` }];
       });
       return v;
@@ -334,15 +299,6 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
       return v;
     case 'matchEnd':
       v.matchWinner = e.winner;
-      return v;
-    case 'rebuy':
-      // 다시 사기 (D-042): 탈락 배지를 지우고 시작 칩으로
-      v.stacks = e.stacks.slice();
-      v.out[e.seat] = false;
-      v.rebuys = v.rebuys.map((r, s) => (s === e.seat ? r + 1 : r));
-      v.chips = [...v.chips, { id: id('rebuy'), amount: e.amount, from: 'pot', loc: seatLoc(e.seat) }];
-      v.badges[e.seat] = { text: `🔄 리바이 ${won(e.amount)}`, kind: 'rebuy' };
-      v.log = [...v.log, { kind: 'act', seat: e.seat, text: `🔄 다시 사기 ${won(e.amount)}`, tone: 'rebuy' }];
       return v;
     case 'donate':
       // 칩 선물 (D-041): 준 사람 자리에서 받는 사람 자리로 칩이 날아간다
@@ -364,7 +320,6 @@ export function multiSoundsForStep(step: MVisualStep, prev: MVisualState): Sound
       return prev.cards.length ? ['swish'] : [];
     case 'revealMine':
     case 'revealBoard':
-    case 'revealBoard2':
     case 'show':
       return ['flip'];
     case 'engine': {
@@ -383,10 +338,7 @@ export function multiSoundsForStep(step: MVisualStep, prev: MVisualState): Sound
         case 'collect':
           return prev.bets.some((b) => b > 0) ? ['collect'] : [];
         case 'donate':
-        case 'rebuy':
           return ['chip'];
-        case 'street2':
-          return ['flip'];
         case 'showdown':
           return ['flip'];
         case 'award':

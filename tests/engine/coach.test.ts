@@ -54,12 +54,12 @@ describe('AI 코치 — 결정 평가', () => {
     expect(call.lossPot).toBeGreaterThan(0.2);
     expect(['mistake', 'blunder']).toContain(call.verdict);
     expect(call.bestLabel).toBe('폴드');
-    expect(call.note).toContain('오즈');
+    expect(call.note).toContain('콜하려면');
     // 복기 서술: 상황 → 근거 → 정당성
     expect(call.situation).toContain('콜 1,000');
     expect(call.reasoning).toContain('콜 손해');
-    expect(call.justification).toContain('→ 폴드');
-    expect(call.justification).toMatch(/\+[\d,]+/); // 손실은 칩 단위로 (D-045)
+    expect(call.justification).toContain('추천은 폴드');
+    expect(call.justification).toMatch(/[\d,]+ 손해/); // 손실은 칩 단위로 (D-045)
     expect(call.justification).not.toContain('BB');
     expect(call.loss).toBeCloseTo(call.lossBB * call.bb, 6);
     // 결과 참고: 실제로 상대가 앞서 있었다
@@ -89,7 +89,7 @@ describe('AI 코치 — 결정 평가', () => {
     const fold = reviewHand(rec).decisions.at(-1)!;
     expect(['best', 'brilliant']).toContain(fold.verdict);
     expect(fold.isBest).toBe(true);
-    expect(fold.justification).toMatch(/정당한 선택|💎/);
+    expect(fold.justification).toMatch(/좋은 선택|💎/);
     expect(fold.tag).toBeNull();
     expect(fold.lossBB).toBe(0);
     expect(fold.accuracy).toBe(100);
@@ -270,13 +270,13 @@ describe('AI 코치 — 판정 규칙', () => {
 
   it('탁월 판정의 네 가지 근거', () => {
     const base = { street: 'river' as const, pot: 2000, callAmount: 1000, potOdds: 1 / 3 };
-    expect(brilliantReason({ ...base, kind: 'fold', equity: 0.25, equityVsRandom: 0.62 })).toMatch(/레인지를 읽은 폴드/);
+    expect(brilliantReason({ ...base, kind: 'fold', equity: 0.25, equityVsRandom: 0.62 })).toMatch(/읽고 접은 좋은 폴드/);
     expect(brilliantReason({ ...base, kind: 'fold', equity: 0.25, equityVsRandom: 0.4 })).toBeNull();
-    expect(brilliantReason({ ...base, kind: 'call', equity: 0.36, equityVsRandom: null })).toMatch(/히어로 콜/);
+    expect(brilliantReason({ ...base, kind: 'call', equity: 0.36, equityVsRandom: null })).toMatch(/맞는 콜/);
     expect(brilliantReason({ ...base, kind: 'call', equity: 0.6, equityVsRandom: null })).toBeNull();
     expect(brilliantReason({ ...base, street: 'preflop', kind: 'call', equity: 0.36, equityVsRandom: null })).toBeNull();
     expect(brilliantReason({ ...base, kind: 'bet', equity: 0.2, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/블러핑/);
-    expect(brilliantReason({ ...base, kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/얇은 밸류/);
+    expect(brilliantReason({ ...base, kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toMatch(/받아내는 베팅/);
     expect(brilliantReason({ ...base, street: 'flop', kind: 'bet', equity: 0.6, callAmount: 0, potOdds: 0, equityVsRandom: null })).toBeNull();
     expect(brilliantReason({ ...base, kind: 'check', equity: 0.6, equityVsRandom: null })).toBeNull();
   });

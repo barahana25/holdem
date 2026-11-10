@@ -31,7 +31,7 @@ export function RankingScreen() {
         <section className="panel">
           <header className="panel-head">
             <h2>🏅 랭킹</h2>
-            <span className="muted small">온라인 게임 · 다인원 Elo 레이팅</span>
+            <span className="muted small">온라인 게임 성적</span>
           </header>
           {err && <p className="neg small">랭킹을 불러오지 못했습니다: {err}</p>}
           {rows && rows.length === 0 && <p className="muted">아직 기록이 없습니다. 로그인하고 온라인 게임을 해 보세요.</p>}

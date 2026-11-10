@@ -16,16 +16,17 @@ describe('서버 입력 검증 (외부 공개)', () => {
     expect(parseClientMessage('{"type":"act","action":{"type":"raise","to":1500}}')).toEqual({ type: 'act', action: { type: 'raise', to: 1500 } });
     expect(parseClientMessage('{"type":"act","action":{"type":"fold","extra":1}}')).toEqual({ type: 'act', action: { type: 'fold' } });
     expect(parseClientMessage(`{"type":"settings","settings":${JSON.stringify({ ...DEFAULT_ROOM_SETTINGS, showCoach: false })}}`)).toEqual({ type: 'settings', settings: { ...DEFAULT_ROOM_SETTINGS, showCoach: false } });
-    for (const t of ['rebuy', 'declineRebuy', 'endGame']) expect(parseClientMessage(`{"type":"${t}"}`)).toEqual({ type: t });
+    // 없앤 기능(리바이·캐시 게임 끝내기)의 메시지는 받지 않는다
+    for (const t of ['rebuy', 'declineRebuy', 'endGame']) expect(parseClientMessage(`{"type":"${t}"}`)).toBeNull();
   });
 
   it('방 설정: 선택지에 없는 값·20BB 미만 시작 칩·인원 범위 밖은 거절', () => {
     const bad = [
-      { startingStack: 12_345 }, { startingBB: 300 }, { blindHands: 5 }, { turnSeconds: 7 }, { rebuys: 9 }, { mode: 'sng' }, { maxPlayers: 11 }, { maxPlayers: 1 },
-      { allowSpectators: 'yes' }, { runItTwice: 1 }, { startingStack: 10_000, startingBB: 1_000 },
+      { startingStack: 12_345 }, { startingBB: 300 }, { blindHands: 5 }, { turnSeconds: 7 }, { maxPlayers: 11 }, { maxPlayers: 1 },
+      { allowSpectators: 'yes' }, { startingStack: 10_000, startingBB: 1_000 },
     ];
     for (const b of bad) expect(parseClientMessage(`{"type":"settings","settings":${JSON.stringify({ ...DEFAULT_ROOM_SETTINGS, ...b })}}`), JSON.stringify(b)).toBeNull();
-    expect(parseClientMessage(`{"type":"settings","settings":${JSON.stringify({ ...DEFAULT_ROOM_SETTINGS, mode: 'cash', turnSeconds: null, blindHands: null, maxPlayers: 2 })}}`)).not.toBeNull();
+    expect(parseClientMessage(`{"type":"settings","settings":${JSON.stringify({ ...DEFAULT_ROOM_SETTINGS, turnSeconds: null, blindHands: null, maxPlayers: 2 })}}`)).not.toBeNull();
   });
 
   it('칩 선물 메시지: 좌석 0~9, 양의 정수 금액만', () => {

@@ -368,7 +368,6 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .d-detail .dbg-grid { margin: 8px 0 6px; }
 .coach-options tr.taken td { color: var(--text); font-weight: 700; }
 .coach-options tr.best td:first-child { color: var(--gold); }
-.coach-options tr.gated td { opacity: 0.55; }
 .mini-tag { font-size: 10px; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #26332c; color: var(--text-2); vertical-align: middle; }
 .mini-tag.gold { background: #3b3014; color: #f7dc94; }
 .coach-note .decision { margin-top: 2px; }
@@ -390,10 +389,7 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .weak { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); }
 .weak-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .weak-rank { width: 20px; height: 20px; border-radius: 50%; background: var(--gold); color: #2b2308; font-size: 12px; font-weight: 900; display: grid; place-items: center; }
-.weak-share { height: 4px; background: rgba(255,255,255,0.07); border-radius: 2px; margin: 8px 0; overflow: hidden; }
-.weak-share i { display: block; height: 100%; background: var(--ai); border-radius: 2px; }
 .weak-advice { font-size: 12.5px; color: var(--text-2); line-height: 1.5; margin: 0 0 8px; }
-.weak-examples { display: flex; flex-wrap: wrap; gap: 6px; }
 .sub-h { font-size: 0.9rem; margin: 16px 0 6px; }
 .strengths { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
 .worst-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
@@ -466,10 +462,6 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .move.on { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(232,195,106,0.4); }
 .move-street { color: var(--muted); font-size: 11.5px; }
 .move-action { font-weight: 700; }
-.vs-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; padding: 8px 12px; margin-bottom: 6px; border-radius: 9px; background: var(--panel-2); border-left: 3px solid var(--line); }
-.vs-line.verdict-bg-brilliant { border-left-color: #2ec4b6; } .vs-line.verdict-bg-best { border-left-color: var(--me); } .vs-line.verdict-bg-excellent { border-left-color: #5aa469; }
-.vs-line.verdict-bg-inaccuracy { border-left-color: var(--gold); } .vs-line.verdict-bg-mistake { border-left-color: var(--ai); } .vs-line.verdict-bg-blunder { border-left-color: #c43a3a; }
-.vs-line b { color: var(--gold); }
 
 /* ── 안내 복기 ── */
 .guide .panel-head { flex-wrap: wrap; }
@@ -640,9 +632,6 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .room-settings-form .room-settings { margin: 4px 0 0; }
 .quick-chats { display: flex; gap: 4px; flex-wrap: wrap; }
 .quick-chats .chip-btn { font-size: 13px; }
-.rebuy-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid #a33; border-radius: 10px; padding: 10px 12px; font-weight: 700; }
-.mbadge.badge-rebuy, .tone-rebuy { color: #cfe1fa; }
-.mbadge.badge-rebuy { background: #1d3f6b; border-color: #3987e5; }
 /* 족보표 (D-041) */
 .rank-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .rank-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; font-size: 13.5px; }

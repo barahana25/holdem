@@ -33,7 +33,7 @@ const asMine = (a: MLoggedAction): LoggedAction => ({ ...a, seat: 0 });
 export function reviewMultiDecision(view: MView, taken: MLoggedAction, actionIndex: number, seed: string, opts: ReviewOptions = {}): DecisionReview {
   const rng = createRng(seed);
   const { equity, tops } = multiEquity(view, opts.samples ?? SAMPLES, rng, true);
-  const { options, k, pot, call, bb, myBet, potAfterCall, spr, raises, raiseAllowed, raiseEVof, oversized } = buildMultiOptions(view, equity, P);
+  const { options, k, pot, call, bb, spr, raises, raiseAllowed, raiseEVof, oversized } = buildMultiOptions(view, equity, P);
 
   const takenAction = toAction(taken);
   const match = options.find((o) => (taken.allIn && isAggr(taken.kind) ? o.action.type === 'allin' : JSON.stringify(o.action) === JSON.stringify(takenAction)));
@@ -46,12 +46,11 @@ export function reviewMultiDecision(view: MView, taken: MLoggedAction, actionInd
 
   let caveat: string | null = null;
   if (isAggr(taken.kind) && taken.allIn && oversized(taken.to)) {
-    const x = (taken.to - myBet) / potAfterCall;
-    caveat = `⚠️ 팟 ${x > 9 ? '10배+' : `${x.toFixed(1)}배`} 올인 — 평가 불가 · 팟 크기 베팅 권장`;
+    caveat = '⚠️ 너무 큰 올인 · 팟 크기만 베팅해도 충분';
   } else if (isAggr(taken.kind) && taken.allIn && !match && spr > 4) {
-    caveat = `⚠️ SPR ${spr.toFixed(1)} 올인 — 작은 베팅으로 충분`;
+    caveat = '⚠️ 올인까지는 필요 없음 · 작은 베팅으로 충분';
   } else if (isAggr(taken.kind) && !raiseAllowed && raises >= 1) {
-    caveat = view.street === 'preflop' ? `⚠️ 리레이즈는 상위 ${((1 - P.reraiseTop[0]) * 100).toFixed(0)}% 핸드만` : `⚠️ 다인원 리레이즈는 강한 패로만 (지금 ${(equity * 100).toFixed(0)}%)`;
+    caveat = view.street === 'preflop' ? '⚠️ 이 패로 리레이즈는 무리' : '⚠️ 여럿이 있을 때 리레이즈는 강한 패로만';
   }
 
   return judgeDecision({
@@ -70,7 +69,7 @@ export function reviewMultiDecision(view: MView, taken: MLoggedAction, actionInd
     caveat,
     oppAhead: null,
     equityVsRandom: () => monteCarloEquity({ hero: view.hole, board: view.board, opponents: Math.max(1, k), seed: `${seed}/vr`, iterations: 1500 }).equity,
-    situationPrefix: k > 1 ? `👥 ${k}명` : undefined,
+    situationPrefix: k > 1 ? `👥 상대 ${k}명` : undefined,
   });
 }
 

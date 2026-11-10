@@ -1,5 +1,5 @@
 import type { Action } from '../src/engine/game';
-import { BB_CHOICES, BLIND_HANDS_CHOICES, CHAT_MAX, type ClientMessage, MAX_PLAYERS, REACTIONS, REBUY_CHOICES, type RoomSettings, STACK_CHOICES, TURN_CHOICES } from '../src/online/protocol';
+import { BB_CHOICES, BLIND_HANDS_CHOICES, CHAT_MAX, type ClientMessage, MAX_PLAYERS, REACTIONS, type RoomSettings, STACK_CHOICES, TURN_CHOICES } from '../src/online/protocol';
 
 // 외부 공개용 입력 검증 (D-035). 클라이언트가 보낸 JSON은 믿지 않는다 — 모양이 맞는 메시지만 통과시킨다.
 
@@ -33,16 +33,14 @@ function parseSettings(x: unknown): RoomSettings | null {
   const startingBB = pick(BB_CHOICES, x.startingBB);
   const blindHands = pick(BLIND_HANDS_CHOICES, x.blindHands);
   const turnSeconds = pick(TURN_CHOICES, x.turnSeconds);
-  const rebuys = pick(REBUY_CHOICES, x.rebuys);
-  const mode = x.mode === 'tournament' || x.mode === 'cash' ? x.mode : undefined;
   const maxPlayers = typeof x.maxPlayers === 'number' && Number.isInteger(x.maxPlayers) && x.maxPlayers >= 2 && x.maxPlayers <= MAX_PLAYERS ? x.maxPlayers : undefined;
   if (
-    startingStack === undefined || startingBB === undefined || blindHands === undefined || turnSeconds === undefined || rebuys === undefined || mode === undefined ||
-    maxPlayers === undefined || typeof x.allowSpectators !== 'boolean' || typeof x.runItTwice !== 'boolean'
+    startingStack === undefined || startingBB === undefined || blindHands === undefined || turnSeconds === undefined ||
+    maxPlayers === undefined || typeof x.allowSpectators !== 'boolean'
   ) return null;
   // 시작 칩은 적어도 20BB
   if (startingStack < startingBB * 20) return null;
-  return { showEquity: x.showEquity, showCoach: x.showCoach, startingStack, startingBB, blindHands, turnSeconds, mode, rebuys, allowSpectators: x.allowSpectators, maxPlayers, runItTwice: x.runItTwice };
+  return { showEquity: x.showEquity, showCoach: x.showCoach, startingStack, startingBB, blindHands, turnSeconds, allowSpectators: x.allowSpectators, maxPlayers };
 }
 
 /** 방 제목: 제어 문자 제거, 24자 제한 */
@@ -113,12 +111,6 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const action = parseAction(m.action);
       return action ? { type: 'act', action } : null;
     }
-    case 'rebuy':
-      return { type: 'rebuy' };
-    case 'declineRebuy':
-      return { type: 'declineRebuy' };
-    case 'endGame':
-      return { type: 'endGame' };
     case 'donate':
       return typeof m.seat === 'number' && Number.isInteger(m.seat) && m.seat >= 0 && m.seat < 10 && typeof m.amount === 'number' && Number.isSafeInteger(m.amount) && m.amount > 0
         ? { type: 'donate', seat: m.seat, amount: m.amount }

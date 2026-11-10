@@ -26,8 +26,7 @@ function inward(seat: number, n: number, t: number) {
 }
 
 /** hero: 크게 그릴 내 좌석 (관전자는 null) */
-/** twice: 런잇 트와이스 — 첫 보드를 위로 올리고 두 번째 보드를 그 아래에 */
-export function multiCardPose(loc: MCardLoc, n: number, hero: number | null = 0, twice = false): Pose {
+export function multiCardPose(loc: MCardLoc, n: number, hero: number | null = 0): Pose {
   switch (loc.at) {
     case 'deck':
       return { x: M_DECK.x, y: M_DECK.y, rotate: -6, scale: 0.9 };
@@ -37,10 +36,7 @@ export function multiCardPose(loc: MCardLoc, n: number, hero: number | null = 0,
       return { x: p.x + (loc.index - 0.5) * 30, y: p.y, rotate: loc.index === 0 ? -6 : 6, scale: 0.62 };
     }
     case 'board':
-      return twice ? { x: 500 + (loc.index - 2) * 70, y: 248, rotate: 0, scale: 0.85 } : { x: 500 + (loc.index - 2) * 80, y: 290, rotate: 0, scale: 1 };
-    case 'board2':
-      // 런잇 트와이스 두 번째 보드: 첫 보드 아래 줄 (내 카드 위쪽까지)
-      return { x: 500 + (loc.index - 2) * 70, y: 343, rotate: 0, scale: 0.85 };
+      return { x: 500 + (loc.index - 2) * 80, y: 290, rotate: 0, scale: 1 };
     case 'burn':
       return { x: M_BURN.x + loc.index * 6, y: M_BURN.y - loc.index * 2, rotate: 84 + loc.index * 5, scale: 0.7 };
     case 'muck': {

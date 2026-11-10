@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY } from '../../engine/ai';
-import { BB_CHOICES, BLIND_HANDS_CHOICES, type BotDifficulty, DEFAULT_ROOM_SETTINGS, MAX_PLAYERS, REBUY_CHOICES, type RoomSettings, type RoomSummary, STACK_CHOICES, TURN_CHOICES } from '../../online/protocol';
+import { BB_CHOICES, BLIND_HANDS_CHOICES, type BotDifficulty, DEFAULT_ROOM_SETTINGS, MAX_PLAYERS, type RoomSettings, type RoomSummary, STACK_CHOICES, TURN_CHOICES } from '../../online/protocol';
 import { useAccount } from '../../store/accountStore';
 import { useOnlineEquity } from '../../store/equityStore';
 import { type PreAction, useOnline } from '../../store/onlineStore';
-import { useSettings } from '../../store/settingsStore';
 import { AccountBox } from '../components/AccountBox';
 import { BetControls } from '../components/BetControls';
 import { ChatPanel } from '../components/ChatPanel';
@@ -46,14 +45,11 @@ function Choice<T extends string | number | null>({ label, value, choices, rende
 /** 방 설정 전체 (D-038·D-042). 방 만들기와 대기방이 같이 쓴다 */
 function SettingsToggles({ value, onChange, disabled, minPlayers = 2 }: { value: RoomSettings; onChange: (s: RoomSettings) => void; disabled?: boolean; minPlayers?: number }) {
   const set = (p: Partial<RoomSettings>) => onChange({ ...value, ...p });
-  const cash = value.mode === 'cash';
   return (
     <div className="room-settings-form">
       <Choice label="시작 칩" value={value.startingStack} choices={STACK_CHOICES} render={(v) => won(v)} onChange={(v) => set({ startingStack: v })} disabled={disabled} />
       <Choice label="블라인드" value={value.startingBB} choices={BB_CHOICES} render={(v) => `${won(v / 2)}/${won(v)}`} onChange={(v) => set({ startingBB: v, startingStack: Math.max(value.startingStack, v * 20) as RoomSettings['startingStack'] })} disabled={disabled} />
-      <Choice label="방식" value={value.mode} choices={['tournament', 'cash'] as const} render={(v) => (v === 'cash' ? '캐시 게임' : '토너먼트')} onChange={(v) => set({ mode: v })} disabled={disabled} />
-      {!cash && <Choice label="블라인드 상승" value={value.blindHands} choices={BLIND_HANDS_CHOICES} render={(v) => (v === null ? '없음' : `${v}핸드`)} onChange={(v) => set({ blindHands: v })} disabled={disabled} />}
-      {!cash && <Choice label="리바이" value={value.rebuys} choices={REBUY_CHOICES} render={(v) => (v === 0 ? '없음' : `${v}회`)} onChange={(v) => set({ rebuys: v })} disabled={disabled} />}
+      <Choice label="블라인드 상승" value={value.blindHands} choices={BLIND_HANDS_CHOICES} render={(v) => (v === null ? '없음' : `${v}핸드`)} onChange={(v) => set({ blindHands: v })} disabled={disabled} />
       <Choice label="차례 시간" value={value.turnSeconds} choices={TURN_CHOICES} render={(v) => (v === null ? '무제한' : `${v}초`)} onChange={(v) => set({ turnSeconds: v })} disabled={disabled} />
       <div className="set-line">
         <span className="set-key">최대 인원</span>
@@ -72,15 +68,12 @@ function SettingsToggles({ value, onChange, disabled, minPlayers = 2 }: { value:
         <label className="check">
           <input type="checkbox" disabled={disabled} checked={value.showCoach} onChange={(e) => set({ showCoach: e.target.checked })} /> 🧠 AI 코치
         </label>
-        <label className="check" title="모두 올인이면 남은 보드를 두 번 깔아 팟을 반씩 나눕니다">
-          <input type="checkbox" disabled={disabled} checked={value.runItTwice} onChange={(e) => set({ runItTwice: e.target.checked })} /> 🔁 런잇 트와이스
-        </label>
         <label className="check" title="끄면 게임 중에는 아무도 들어올 수 없습니다">
           <input type="checkbox" disabled={disabled} checked={value.allowSpectators} onChange={(e) => set({ allowSpectators: e.target.checked })} /> 👀 관전 허용
         </label>
       </div>
       <p className="muted small set-hint-line">
-        {cash ? '캐시 게임: 칩이 0이 되면 시작 칩으로 다시 살 수 있고(무제한), 블라인드는 오르지 않으며, 방장이 끝낼 때까지 계속합니다. 전적·레이팅에는 들어가지 않습니다.' : '토너먼트: 칩이 0이 되면 탈락(리바이가 있으면 20초 안에 다시 살 수 있음), 한 명이 남으면 끝납니다.'}
+        칩이 0이 되면 탈락, 한 명이 남으면 끝납니다.
       </p>
     </div>
   );
@@ -88,7 +81,7 @@ function SettingsToggles({ value, onChange, disabled, minPlayers = 2 }: { value:
 
 /** 방 목록용 설정 요약 */
 function settingsBrief(s: RoomSettings): string {
-  return [won(s.startingStack), `${won(s.startingBB / 2)}/${won(s.startingBB)}`, s.mode === 'cash' ? '캐시' : s.rebuys ? `리바이 ${s.rebuys}` : '토너', s.turnSeconds === null ? '무제한' : `${s.turnSeconds}초`, s.runItTwice ? '🔁' : ''].filter(Boolean).join(' · ');
+  return [won(s.startingStack), `${won(s.startingBB / 2)}/${won(s.startingBB)}`, s.turnSeconds === null ? '무제한' : `${s.turnSeconds}초`].join(' · ');
 }
 
 const STATUS_TEXT = { waiting: '대기 중', playing: '게임 중', ended: '대기 중' } as const;
@@ -191,13 +184,12 @@ function Lobby() {
             <input value={typedName} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="닉네임 (손님)" />
           </label>
         )}
-        <p className="panel-note">서버가 덱을 쥐고 각자 자기 카드만 받습니다. 쇼다운에서 공개된 카드만 서로 보입니다.</p>
       </section>
 
       <section className="panel">
         <header className="panel-head">
           <h2>열린 방</h2>
-          <span className="muted small">{s.conn === 'open' ? `${s.rooms.length}개 · 실시간 갱신` : s.conn === 'connecting' ? '연결 중…' : '연결 안 됨'}</span>
+          <span className="muted small">{s.conn === 'open' ? `${s.rooms.length}개` : s.conn === 'connecting' ? '연결 중…' : '연결 안 됨'}</span>
         </header>
         {s.conn === 'closed' && (
           <button className="btn" onClick={() => s.openLobby().catch((e: unknown) => setErr(String((e as Error).message ?? e)))}>
@@ -230,7 +222,6 @@ function Lobby() {
           )}
         </div>
         <SettingsToggles value={settings} onChange={setSettings} />
-        <p className="panel-note">방 설정은 모두에게 똑같이 적용됩니다. 꺼도 기록은 남아 코치 탭에서 나중에 분석할 수 있습니다.</p>
         <button className="btn primary" disabled={s.conn !== 'open' || !pwOk} onClick={create}>
           방 만들기
         </button>
@@ -409,37 +400,8 @@ function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
   );
 }
 
-/** 탈락 뒤 다시 사기 (D-042) */
-function RebuyBox({ v, settings }: { v: MVisualState; settings: RoomSettings }) {
-  const rebuy = useOnline((s) => s.rebuy);
-  const decline = useOnline((s) => s.declineRebuy);
-  const [declined, setDeclined] = useState(false);
-  const cash = settings.mode === 'cash';
-  const left = cash ? Number.POSITIVE_INFINITY : settings.rebuys - (v.rebuys[0] ?? 0);
-  if (declined || left <= 0) return null;
-  return (
-    <div className="rebuy-box">
-      <span>💔 칩이 떨어졌습니다.</span>
-      <button className="btn small-btn primary" onClick={rebuy}>
-        🔄 다시 사기 ({won(settings.startingStack)}){cash ? '' : ` · ${left}회 남음`}
-      </button>
-      <button
-        className="chip-btn"
-        onClick={() => {
-          decline();
-          setDeclined(true);
-        }}
-      >
-        그만하기
-      </button>
-      {!cash && <span className="small muted">20초 안에 고르지 않으면 탈락으로 처리됩니다</span>}
-    </div>
-  );
-}
-
 function Game({ active }: { active: boolean }) {
   const s = useOnline();
-  const isHost = !!s.room && s.room.you === s.room.host;
   const v = s.visual;
   const settings = s.matchSettings ?? DEFAULT_ROOM_SETTINGS;
   const view = s.view;
@@ -487,13 +449,7 @@ function Game({ active }: { active: boolean }) {
           {s.spectator && <span className="notice">👀 관전 중</span>}
           {s.conn === 'reconnecting' && <span className="neg small">📶 다시 연결하는 중…</span>}
           {s.notice && <span className="notice">{s.notice}</span>}
-          {settings.mode === 'cash' && <span className="tag">캐시 게임</span>}
           <span className="spacer" />
-          {isHost && settings.mode === 'cash' && s.phase !== 'matchOver' && (
-            <button className="chip-btn" onClick={s.endGame} title="핸드 중이면 이번 핸드가 끝난 뒤에 끝납니다">
-              🏁 게임 끝내기
-            </button>
-          )}
           <button className="chip-btn" onClick={s.leave}>나가기</button>
         </div>
         <div className="table-wrap">
@@ -501,8 +457,8 @@ function Game({ active }: { active: boolean }) {
           {s.phase === 'matchOver' && v.matchWinner !== null && (
             <div className="overlay">
               <div className={`overlay-card ${v.matchWinner === 0 && !s.spectator ? 'win' : 'lose'}`}>
-                <div className="ov-title">{settings.mode === 'cash' ? `${v.matchWinner === 0 && !s.spectator ? '내가' : (s.names[v.matchWinner] ?? '?')} 칩 1위` : v.matchWinner === 0 && !s.spectator ? '우승!' : `${s.names[v.matchWinner] ?? '?'} 우승`}</div>
-                <div className="ov-sub">{settings.mode === 'cash' ? '캐시 게임 종료 · ' : ''}{v.handNo}핸드{s.spectator ? '' : ' · 코치 탭에서 내 결정을 복기할 수 있습니다'}</div>
+                <div className="ov-title">{v.matchWinner === 0 && !s.spectator ? '우승!' : `${s.names[v.matchWinner] ?? '?'} 우승`}</div>
+                <div className="ov-sub">{v.handNo}핸드</div>
                 <button className="btn primary big" onClick={() => useOnline.setState({ phase: 'waiting', spectator: false })}>
                   대기실로
                 </button>
@@ -517,7 +473,7 @@ function Game({ active }: { active: boolean }) {
         ) : (
           <>
             {canPre && <PreActions v={v} />}
-            {v.out[0] && v.handNo > 0 && s.phase !== 'matchOver' && <RebuyBox key={v.rebuys[0] ?? 0} v={v} settings={settings} />}
+            {v.out[0] && v.handNo > 0 && s.phase !== 'matchOver' && <div className="muted small">💔 탈락했습니다. 게임이 끝날 때까지 지켜볼 수 있습니다.</div>}
             <div className="pre-actions util-row">
               {canShow && (
                 <button className="btn small-btn show-btn" onClick={s.show} title="진 패는 기본으로 숨겨집니다. 누르면 이번 핸드만 모두에게 공개 (다음 핸드가 시작되면 사라집니다)">

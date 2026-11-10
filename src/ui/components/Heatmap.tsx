@@ -7,11 +7,11 @@ import { pct, won } from '../format';
 export type HeatMetric = 'count' | 'theoretical' | 'actual' | 'delta' | 'edge';
 
 export const HEAT_METRICS: { id: HeatMetric; label: string; hint: string }[] = [
-  { id: 'count', label: '발생 빈도', hint: '받은 횟수 (기대 빈도 대비)' },
-  { id: 'theoretical', label: '이론 승률', hint: '프리플랍 승률 평균 (무작위 상대 가정)' },
-  { id: 'actual', label: '실제 승률', hint: '그 핸드로 실제로 이긴 비율 (찹 0.5)' },
+  { id: 'count', label: '발생 빈도', hint: '받은 횟수' },
+  { id: 'theoretical', label: '이론 승률', hint: '이 패로 이길 확률' },
+  { id: 'actual', label: '실제 승률', hint: '이 패로 실제로 이긴 비율' },
   { id: 'delta', label: '평균 손익', hint: '핸드당 평균 칩 증감' },
-  { id: 'edge', label: '실제 − 이론', hint: '양수면 이론보다 잘 풀린 핸드' },
+  { id: 'edge', label: '실제 − 이론', hint: '실제 승률에서 이론 승률을 뺀 값' },
 ];
 
 // 순차(크기): 파랑 한 색의 밝기 단계. 어두운 배경 위에서 값이 클수록 밝다

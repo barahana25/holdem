@@ -71,14 +71,14 @@ export function brilliantReason(a: {
 }): string | null {
   const e = (x: number) => `${(x * 100).toFixed(0)}%`;
   if (a.kind === 'fold' && a.callAmount > 0 && a.equityVsRandom !== null && a.equityVsRandom >= 0.55 && a.equity < a.potOdds)
-    return `레인지를 읽은 폴드 · 겉보기 ${e(a.equityVsRandom)} → 레인지 기준 ${e(a.equity)} < 오즈 ${e(a.potOdds)}`;
+    return '좋아 보이는 패지만 상대의 베팅을 읽고 접은 좋은 폴드';
   // 히어로 콜은 플랍 이후만 (프리플랍 3BB 콜은 특별한 결정이 아니다)
   if (a.kind === 'call' && a.street !== 'preflop' && a.callAmount >= 0.5 * (a.pot - a.callAmount) && a.equity >= a.potOdds && a.equity < a.potOdds + 0.08)
-    return `히어로 콜 · ${e(a.equity)} ≥ 오즈 ${e(a.potOdds)} 아슬아슬하게 통과`;
+    return `아슬아슬하지만 맞는 콜 (이길 확률 ${e(a.equity)})`;
   if ((a.kind === 'bet' || a.kind === 'raise') && a.equity < 0.3)
-    return `+EV 블러핑 · 승률 ${e(a.equity)}, 폴드 유도`;
+    return '상대를 접게 만드는 좋은 블러핑';
   if ((a.kind === 'bet' || a.kind === 'raise') && a.street === 'river' && a.equity >= 0.55 && a.equity < 0.7)
-    return `얇은 밸류 베팅 · 승률 ${e(a.equity)}`;
+    return '리버에서 칩을 조금 더 받아내는 베팅';
   return null;
 }
 
@@ -118,24 +118,13 @@ const chips = (x: number) => Math.round(x).toLocaleString('ko-KR');
 function describe(d: Partial_): string {
   const e = `${(d.equity * 100).toFixed(0)}%`;
   const odds = `${(d.potOdds * 100).toFixed(0)}%`;
-  const loss = chips(d.loss);
   if (d.caveat) return d.caveat;
-  // 한 줄: 승률(과 오즈) → 최선 (+손실)
-  const cmp = d.callAmount > 0 ? `승률 ${e} ${d.equity >= d.potOdds ? '≥' : '<'} 오즈 ${odds}` : `승률 ${e}`;
-  switch (d.tag) {
-    case 'loose-call':
-      return `${cmp} → 폴드 (+${loss})`;
-    case 'tight-fold':
-      return `${cmp} → ${d.bestLabel} (+${loss})`;
-    case 'passive':
-      return `${cmp} → ${d.bestLabel} (+${loss})`;
-    case 'aggressive':
-      return `${cmp} → ${d.bestLabel} (+${loss})`;
-    case 'sizing':
-      return `${d.bestLabel.startsWith('콜') || d.bestLabel === '체크' || d.bestLabel === '폴드' ? cmp : '크기'} → ${d.bestLabel} (+${loss})`;
-  }
-  if (d.isBest) return `${cmp} → 최선`;
-  return `${cmp} · 최선 ${d.bestLabel} (+${loss})`;
+  // 한 줄: 이길 확률 → 추천 행동
+  const cmp = d.callAmount > 0 ? `이길 확률 ${e} (콜하려면 ${odds} 필요)` : `이길 확률 ${e}`;
+  if (d.tag === 'loose-call') return `${cmp} → 폴드가 나음`;
+  if (d.tag === 'sizing' && !(d.bestLabel.startsWith('콜') || d.bestLabel === '체크' || d.bestLabel === '폴드')) return `금액 조절 → ${d.bestLabel} 추천`;
+  if (d.isBest) return `${cmp} → 좋은 선택`;
+  return `${cmp} → ${d.bestLabel} 추천`;
 }
 
 /** 한 시점의 사람 결정을 평가 */
@@ -182,16 +171,11 @@ export function reviewDecision(
   // 모델이 과대평가하는 선택은 손실 대신 주의 문구를 남긴다 (D-025의 올인 문제)
   let caveat: string | null = null;
   if (isAggressive(taken.kind) && taken.allIn && oversized(taken.to)) {
-    const x = (taken.to - view.bets[0]) / potAfterCall;
-    caveat = `⚠️ 팟 ${x > 9 ? '10배+' : `${x.toFixed(1)}배`} 올인 — 평가 불가 · 팟 크기 베팅 권장`;
+    caveat = '⚠️ 너무 큰 올인 · 팟 크기만 베팅해도 충분';
   } else if (isAggressive(taken.kind) && taken.allIn && !match && !allInReasonable(view, equity, potAfterCall)) {
-    const spr = Math.min(view.stacks[0], view.stacks[1]) / Math.max(potAfterCall, 1);
-    caveat = `⚠️ SPR ${spr.toFixed(1)} 올인 — 작은 베팅으로 충분`;
+    caveat = '⚠️ 올인까지는 필요 없음 · 작은 베팅으로 충분';
   } else if (isAggressive(taken.kind) && match?.gated) {
-    caveat =
-      view.street === 'preflop'
-        ? `⚠️ 리레이즈는 상위 ${((1 - P.reraiseTop[0]) * 100).toFixed(0)}% 핸드만`
-        : `⚠️ 리레이즈는 승률 ${(P.postflopReraiseEquity * 100).toFixed(0)}%+ (지금 ${(equity * 100).toFixed(0)}%)`;
+    caveat = view.street === 'preflop' ? '⚠️ 이 패로 리레이즈는 무리' : `⚠️ 이길 확률 ${(equity * 100).toFixed(0)}%로 리레이즈는 무리`;
   }
 
   const oppAhead = view.board.length >= 3 ? evaluate([...oppHole, ...view.board]) > evaluate([...view.hole, ...view.board]) : false;
@@ -288,21 +272,20 @@ export function judgeDecision(x: JudgeInput): DecisionReview {
   // 복기 서술: 짧게, 기호와 숫자 위주 (D-033)
   const e = `${(equity * 100).toFixed(0)}%`;
   const o = `${(odds * 100).toFixed(0)}%`;
-  const bestAggr = best.action.type === 'raise' || best.action.type === 'allin';
   const situation =
-    `${x.situationPrefix ? `${x.situationPrefix}  ` : ''}🃏 ${formatCards(hole)}${board.length ? `  🂠 ${formatCards(board)}` : ''}  💰 ${pot.toLocaleString()}` +
+    `${x.situationPrefix ? `${x.situationPrefix}  ` : ''}🃏 내 카드 ${formatCards(hole)}${board.length ? `  🂠 보드 ${formatCards(board)}` : ''}  💰 팟 ${pot.toLocaleString()}` +
     (call > 0 ? `  📥 콜 ${call.toLocaleString()}` : '');
-  const rangeNote = rangeTop < 0.99 ? ` (레인지 상위 ${(rangeTop * 100).toFixed(0)}%)` : '';
   const reasoning =
-    (call > 0 ? `📈 ${e}${rangeNote} ${equity >= odds ? '≥' : '<'} 오즈 ${o} → 콜 ${equity >= odds ? '이득' : '손해'}` : `📈 ${e}${rangeNote}`) +
-    `  ·  ✅ 최선 ${best.label}${bestAggr ? ' (폴드 유도 + 가치)' : ''}`;
+    (call > 0 ? `📈 이길 확률 ${e} · 콜하려면 ${o} 필요 → 콜 ${equity >= odds ? '이득' : '손해'}` : `📈 이길 확률 ${e}`) + (isBest ? '' : `  ·  ✅ 추천 ${best.label}`);
   const justification = brilliant
     ? `💎 ${brilliant}`
     : isBest
-      ? '✅ 정당한 선택'
+      ? '✅ 좋은 선택'
       : caveat
         ? caveat
-        : `❌ ${labelOf(taken)} → ${best.label} (+${chips(loss)}, ${VERDICT_WORD[verdict]})`;
+        : verdict === 'excellent' || verdict === 'good'
+          ? `👍 괜찮은 선택 · 추천은 ${best.label}`
+          : `❌ 추천은 ${best.label} · ${chips(loss)} 손해`;
   return { ...partial, note: brilliant ?? describe(partial), situation, reasoning, justification };
 }
 

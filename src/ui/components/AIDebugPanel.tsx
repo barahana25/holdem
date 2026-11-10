@@ -1,15 +1,14 @@
 import { DIFFICULTY } from '../../engine/ai';
 import { useGame } from '../../store/gameStore';
 import { useSettings } from '../../store/settingsStore';
-import { pct, STREET_NAME, won } from '../format';
+import { pct, won } from '../format';
 
-// AI가 이번 결정을 내린 근거: 추정 승률, 팟 오즈, 후보별 EV와 선택 확률
+// AI가 이번 결정을 내린 근거: 이길 확률, 콜에 필요한 확률, 선택지별 예상 손익과 고를 확률
 
 export function AIDebugPanel() {
   const show = useSettings((s) => s.showAiDebug);
   const update = useSettings((s) => s.update);
   const decisions = useGame((s) => s.aiDecisions);
-  const bb = useGame((s) => s.visual.bb) || 1;
   if (!show) return null;
   const d = decisions.at(-1);
 
@@ -28,23 +27,21 @@ export function AIDebugPanel() {
           <div className="dbg-grid">
             <span>난이도</span>
             <b>{DIFFICULTY[d.difficulty].label}</b>
-            <span>단계</span>
-            <b>{STREET_NAME[d.street]}</b>
-            <span>추정 승률</span>
+            <span>이길 확률</span>
             <b>{pct(d.equity)}</b>
-            <span>상대 모델</span>
-            <b>{d.opponentModel === 'range' ? `레인지 상위 ${pct(d.rangeTop ?? 1, 0)}` : '무작위 핸드'} · {d.samples.toLocaleString()}회</b>
-            <span>팟 오즈</span>
-            <b>{d.callAmount > 0 ? `${pct(d.potOdds)} (콜 ${won(d.callAmount)} / 팟 ${won(d.pot)})` : '-'}</b>
-            <span>상대 폴드 성향</span>
-            <b>{pct(d.foldTendency, 0)}</b>
+            {d.callAmount > 0 && (
+              <>
+                <span>콜하려면 필요</span>
+                <b>{pct(d.potOdds)}</b>
+              </>
+            )}
           </div>
           <table className="dbg-table">
             <thead>
               <tr>
-                <th>후보</th>
-                <th>EV</th>
-                <th>선택 확률</th>
+                <th>선택지</th>
+                <th>예상 손익</th>
+                <th>고를 확률</th>
               </tr>
             </thead>
             <tbody>
@@ -63,7 +60,6 @@ export function AIDebugPanel() {
             </tbody>
           </table>
           {(d.flags.bluff || d.flags.slowplay) && <div className="dbg-flag">{d.flags.bluff ? '블러핑' : '슬로우플레이'}</div>}
-          {decisions.length > 1 && <div className="muted small">이번 핸드 AI 결정 {decisions.length}번</div>}
         </>
       )}
     </section>

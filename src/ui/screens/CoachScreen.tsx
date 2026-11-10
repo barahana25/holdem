@@ -1,9 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
 import { buildCoachReport, type CoachReport, type Verdict } from '../../engine/coach';
 import { useCoach } from '../../store/coachStore';
-import { useNav } from '../../store/navStore';
-import { ScoreRing, VERDICT_LABEL, VerdictChip } from '../components/CoachPanel';
+import { ScoreRing, VERDICT_LABEL } from '../components/CoachPanel';
 import { pct, STREET_NAME, won } from '../format';
 import { useRecords } from '../hooks/useRecords';
 
@@ -40,7 +39,6 @@ function ScoreTrend({ rep }: { rep: CoachReport }) {
           formatter={(v, name) => [Number(v).toFixed(0), name === 'rolling' ? '최근 10핸드 평균' : '핸드 점수']}
           labelFormatter={(_, p) => (p?.[0]?.payload ? `핸드 #${p[0].payload.handNo}` : '')}
         />
-        <ReferenceLine y={85} stroke={AXIS} strokeDasharray="4 4" label={{ value: '실수 1개 = 85점', fill: AXIS, fontSize: 10, position: 'insideBottomRight' }} />
         <Scatter dataKey="score" name="score" fill="rgba(57,135,229,0.45)" shape="circle" r={3.5} isAnimationActive={false} />
         <Line type="monotone" dataKey="rolling" name="rolling" stroke={ME} strokeWidth={2} dot={false} isAnimationActive={false} />
       </ComposedChart>
@@ -70,7 +68,6 @@ export function CoachScreen() {
   const progress = useCoach((s) => s.progress);
   const coachError = useCoach((s) => s.error);
   const reviewAll = useCoach((s) => s.reviewAll);
-  const openReplay = useNav((s) => s.openReplay);
 
   const hands = useMemo(() => [...(data?.hands ?? []), ...(data?.multiHands ?? [])].sort((a, b) => a.startedAt - b.startedAt), [data]);
   useEffect(() => {
@@ -90,18 +87,19 @@ export function CoachScreen() {
       <section className="panel">
         <header className="panel-head">
           <h2>코치 리포트</h2>
-          <span className="muted small">
-            {progress ? `평가 중 ${progress.done} / ${progress.total}` : `${rep.handsReviewed}핸드 · 결정 ${rep.decisions}번 평가`}
-            {coachError && ` · 오류: ${coachError}`}
-          </span>
+          {(progress || coachError) && (
+            <span className="muted small">
+              {progress && `평가 중 ${progress.done} / ${progress.total}`}
+              {coachError && `오류: ${coachError}`}
+            </span>
+          )}
         </header>
-        <p className="panel-note">🧠 내 시점 정보만 · 결과가 아닌 결정 평가 · 어려움 AI와 같은 모델 · 깊은 스택 올인은 ⚠️ 표시</p>
         <div className="coach-overview">
           <ScoreRing score={rep.avgScore === null ? null : Math.round(rep.avgScore)} size={96} />
           <div className="tiles">
-            <Tile label="🎯 정확도" value={rep.avgAccuracy === null ? '–' : `${rep.avgAccuracy.toFixed(1)}%`} sub={`${rep.decisions}결정`} />
-            <Tile label="? 실수 · ?? 블런더" value={`${mistakes}`} sub={pct(rep.decisions ? mistakes / rep.decisions : 0, 0)} />
-            <Tile label="📉 손실" value={won(Math.round(rep.totalLoss))} sub={rep.lossPer100Chips === null ? '' : `100핸드당 ${won(Math.round(rep.lossPer100Chips))}`} />
+            <Tile label="🎯 정확도" value={rep.avgAccuracy === null ? '–' : `${rep.avgAccuracy.toFixed(1)}%`} />
+            <Tile label="? 실수 · ?? 블런더" value={`${mistakes}`} />
+            <Tile label="📉 손실" value={won(Math.round(rep.totalLoss))} />
             <Tile label="★ 최선 · 💎 탁월" value={`${rep.verdictCounts.best} · ${rep.verdictCounts.brilliant}`} />
           </div>
         </div>
@@ -112,7 +110,6 @@ export function CoachScreen() {
         <section className="panel">
           <header className="panel-head">
             <h2>점수 추이</h2>
-            <span className="muted small">● 핸드 점수 · ─ 10핸드 평균</span>
           </header>
           <ScoreTrend rep={rep} />
           <table className="period-table">
@@ -121,8 +118,7 @@ export function CoachScreen() {
                 <th>스트리트</th>
                 <th>결정</th>
                 <th>실수</th>
-                <th>손실 합</th>
-                <th>결정당</th>
+                <th>손실</th>
               </tr>
             </thead>
             <tbody>
@@ -132,7 +128,6 @@ export function CoachScreen() {
                   <td>{s.decisions}</td>
                   <td>{s.mistakes}</td>
                   <td className={s.lossBB > 0 ? 'neg' : ''}>{won(Math.round(s.loss))}</td>
-                  <td>{won(Math.round(s.avgLoss))}</td>
                 </tr>
               ))}
             </tbody>
@@ -142,7 +137,6 @@ export function CoachScreen() {
         <section className="panel">
           <header className="panel-head">
             <h2>약점</h2>
-            <span className="muted small">손실이 큰 유형부터</span>
           </header>
           {rep.weaknesses.length === 0 ? (
             <p className="muted">아직 없음 ✅</p>
@@ -153,21 +147,8 @@ export function CoachScreen() {
                   <div className="weak-head">
                     <span className="weak-rank">{i + 1}</span>
                     <b>{w.title}</b>
-                    <span className="muted small">
-                      {w.count}번 · {won(Math.round(w.loss))} · 손실의 {pct(w.share, 0)}
-                    </span>
-                  </div>
-                  <div className="weak-share">
-                    <i style={{ width: `${Math.round(w.share * 100)}%` }} />
                   </div>
                   <p className="weak-advice">{w.advice}</p>
-                  <div className="weak-examples">
-                    {w.examples.map((e) => (
-                      <button key={`${e.handId}-${e.decision.actionIndex}`} className="chip-btn" onClick={() => openReplay(e.handId)} title="리플레이에서 보기">
-                        #{e.handNo} {STREET_NAME[e.decision.street]} {e.decision.takenLabel} · −{won(Math.round(e.decision.loss))} ▸
-                      </button>
-                    ))}
-                  </div>
                 </article>
               ))}
             </div>

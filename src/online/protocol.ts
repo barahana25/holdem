@@ -39,31 +39,22 @@ export interface RoomSettings {
   blindHands: number | null;
   /** 차례 제한 시간 (초). null = 무제한 (연결이 끊긴 사람만 30초) */
   turnSeconds: number | null;
-  /** 토너먼트(칩 0 = 탈락) 또는 캐시 게임(방장이 끝낼 때까지, 리바이 무제한, 블라인드 고정) */
-  mode: 'tournament' | 'cash';
-  /** 토너먼트에서 한 사람이 다시 살 수 있는 횟수 (0~3) */
-  rebuys: number;
   /** 게임 중에 들어와 관전할 수 있는가 */
   allowSpectators: boolean;
   /** 최대 인원 2~10 */
   maxPlayers: number;
-  /** 런잇 트와이스 */
-  runItTwice: boolean;
 }
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   showEquity: true, showCoach: true,
   startingStack: 50_000, startingBB: 500, blindHands: 10, turnSeconds: 30,
-  mode: 'tournament', rebuys: 0, allowSpectators: true, maxPlayers: MAX_PLAYERS, runItTwice: false,
+  allowSpectators: true, maxPlayers: MAX_PLAYERS,
 };
 /** 설정 선택지 (화면·검증이 같이 쓴다) */
 export const STACK_CHOICES = [10_000, 20_000, 50_000, 100_000] as const;
 export const BB_CHOICES = [100, 200, 500, 1_000] as const;
 export const BLIND_HANDS_CHOICES = [null, 10, 20, 30] as const;
 export const TURN_CHOICES = [15, 30, 60, null] as const;
-export const REBUY_CHOICES = [0, 1, 2, 3] as const;
-/** 다시 살 사람을 기다리는 시간 (탈락자가 있고 활동 인원이 2명 미만일 때) */
-export const REBUY_WAIT_MS = 20_000;
 
 /** 비밀번호 방: 1분 안에 이만큼 틀리면 1분간 입장을 막는다 (4자리는 1만 가지뿐이라 대입 공격을 늦춘다) */
 export const PASSWORD_MAX_FAILS = 5;
@@ -105,11 +96,6 @@ export type ClientMessage =
   /** 방장: 게임 시작 (끝난 뒤에는 재대결) */
   | { type: 'start' }
   | { type: 'act'; action: Action }
-  /** 다시 사기·거절 (D-042) */
-  | { type: 'rebuy' }
-  | { type: 'declineRebuy' }
-  /** 방장: 캐시 게임 끝내기 (핸드 중이면 이번 핸드 뒤에) */
-  | { type: 'endGame' }
   /** 칩 선물 (D-041): seat = 내 시점의 좌석 */
   | { type: 'donate'; seat: number; amount: number }
   | { type: 'leave' };

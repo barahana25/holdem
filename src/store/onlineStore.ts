@@ -98,9 +98,6 @@ interface OnlineStore {
   /** 칩 선물 (D-041): seat = 내 시점 좌석 */
   donate(seat: number, amount: number): void;
   /** 다시 사기·거절·캐시 게임 끝내기 (D-042) */
-  rebuy(): void;
-  declineRebuy(): void;
-  endGame(): void;
   show(): void;
   setAutoMuck(on: boolean): void;
   addBot(difficulty: BotDifficulty): void;
@@ -430,9 +427,6 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     sendChat: (text) => client?.send({ type: 'chat', text }),
     react: (emoji) => client?.send({ type: 'react', emoji }),
     donate: (seat, amount) => client?.send({ type: 'donate', seat, amount }),
-    rebuy: () => client?.send({ type: 'rebuy' }),
-    declineRebuy: () => client?.send({ type: 'declineRebuy' }),
-    endGame: () => client?.send({ type: 'endGame' }),
     show() {
       if (get().shownSelf) return;
       client?.send({ type: 'show' });

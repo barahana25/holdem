@@ -53,8 +53,6 @@ export interface MHandResult {
   pots: MPotAward[];
   /** 쇼다운에 간 손 (폴드로 끝나면 빈 배열) */
   shown: MShowHand[];
-  /** 런잇 트와이스: 두 번째 보드의 손 (D-042). pots는 각 팟이 두 개로 나뉘어 들어 있다 */
-  second?: MShowHand[];
 }
 
 export type MEvent =
@@ -66,11 +64,7 @@ export type MEvent =
   | { t: 'collect'; pot: number; pots: number[] }
   | { t: 'burn'; card: Card }
   | { t: 'street'; street: Street; cards: Card[]; board: Card[] }
-  | { t: 'showdown'; hands: MShowHand[]; second?: MShowHand[] }
-  /** 런잇 트와이스 두 번째 보드 (D-042). board = 두 번째 보드 전체 */
-  | { t: 'street2'; cards: Card[]; board: Card[] }
-  /** 다시 사기 (D-042): 탈락한 사람이 시작 칩으로 돌아온다 */
-  | { t: 'rebuy'; seat: number; amount: number; stacks: number[] }
+  | { t: 'showdown'; hands: MShowHand[] }
   | { t: 'award'; pots: MPotAward[]; won: number[]; stacks: number[] }
   | { t: 'handEnd'; result: MHandResult }
   | { t: 'playerOut'; seat: number; reason: 'busted' | 'left' }
@@ -93,9 +87,6 @@ export interface MHandState {
   deckPos: number;
   burned: Card[];
   board: Card[];
-  /** 런잇 트와이스 두 번째 보드 (없으면 null) */
-  board2: Card[] | null;
-  runItTwice: boolean;
   /** 이번 핸드에 카드를 받았는가 */
   inHand: boolean[];
   hole: Card[][];
@@ -127,10 +118,6 @@ export interface MMatchState {
   out: boolean[];
   /** 방을 나감 (남은 칩은 게임에서 빠진다) */
   left: boolean[];
-  /** 다시 산 횟수 (D-042) */
-  rebuysUsed: number[];
-  /** 다시 사기를 거절함 (탈락 확정) */
-  declined: boolean[];
   hand: MHandState | null;
   winner: number | null;
   deckFor?: (handNo: number) => Card[];

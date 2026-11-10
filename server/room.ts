@@ -5,13 +5,9 @@ import { type Action, blindLevelsFrom, type MatchConfig } from '../src/engine/ga
 import {
   applyMultiAction,
   buildMultiHandRecord,
-  canRebuy,
   createMultiMatch,
-  declineRebuy,
   donateMulti,
-  endMultiMatch,
   getMultiLegal,
-  rebuyMulti,
   leaveMulti,
   type MEvent,
   type MHandState,
@@ -25,12 +21,10 @@ import {
   DEFAULT_ROOM_SETTINGS,
   DONATE_INTERVAL_MS,
   HIDDEN_CARD,
-  MAX_PLAYERS,
   NEXT_HAND_MS,
   PASSWORD_LOCK_MS,
   PASSWORD_MAX_FAILS,
   type Reaction,
-  REBUY_WAIT_MS,
   RECONNECT_GRACE_MS,
   type RoomSettings,
   type RoomSummary,
@@ -114,7 +108,6 @@ export interface RoomSnapshot {
   minRatio: (number | null)[];
   leftClients: { name: string; userId: number | null }[];
   turnDeadline: number;
-  endAfterHand: boolean;
   botCount: number;
   /** 칩 선물이 오갔는지 (없으면 false, 예전 저장 파일 호환) */
   gifted?: boolean;
@@ -397,7 +390,6 @@ export class Room {
     const seed = this.seedFor();
     const n = this.members.length;
     this.match = createMultiMatch(this.matchConfig(), seed, n);
-    this.endAfterHand = false;
     // 시드를 알면 엔진 코드로 덱 전체를 재현할 수 있으므로 서버 밖으로 내보내지 않는다 — matchId는 시드와 무관한 값
     this.matchId = `online-${this.id}-${randomBytes(8).toString('hex')}`;
     this.seats = this.members.slice();
@@ -421,17 +413,10 @@ export class Room {
     this.beginHand();
   }
 
-  /** 방 설정 → 엔진 설정 (D-042). 캐시 게임은 블라인드가 오르지 않는다 */
+  /** 방 설정 → 엔진 설정 (D-042) */
   private matchConfig(): MatchConfig {
     const s = this.settings;
-    return {
-      startingStack: s.startingStack,
-      blindLevels: blindLevelsFrom(s.startingBB),
-      handsPerLevel: s.mode === 'cash' ? null : s.blindHands,
-      mode: s.mode,
-      rebuys: s.rebuys,
-      runItTwice: s.runItTwice,
-    };
+    return { startingStack: s.startingStack, blindLevels: blindLevelsFrom(s.startingBB), handsPerLevel: s.blindHands };
   }
 
   private activeCount(): number {
@@ -439,72 +424,14 @@ export class Room {
     return m.stacks.filter((x, s) => x > 0 && !m.out[s] && !m.left[s]).length;
   }
 
-  /** 핸드가 끝난 뒤: 방장이 끝내기를 눌렀으면 끝, 둘 이상 남았으면 다음 핸드, 아니면 다시 살 사람을 기다린다 */
+  /** 핸드가 끝난 뒤: 우승자가 나왔으면 끝, 아니면 다음 핸드 */
   private scheduleNext(): void {
     const m = this.match!;
     if (m.winner !== null) return this.endMatch();
-    if (this.endAfterHand) {
-      const r = endMultiMatch(m);
-      this.match = r.state;
-      this.announce(r.events);
-      return this.endMatch();
-    }
-    // 봇은 바로 다시 산다
-    this.seats.forEach((x, s) => {
-      if (x?.bot && canRebuy(this.match!, s)) {
-        const r = rebuyMulti(this.match!, s);
-        this.match = r.state;
-        this.announce(r.events);
-      }
-    });
     this.clock.clearTimeout(this.nextTimer);
-    if (this.activeCount() >= 2) {
-      this.nextTimer = this.clock.setTimeout(() => this.beginHand(), NEXT_HAND_MS);
-      return;
-    }
-    // 다시 살 사람을 기다린다. 시간이 지나면 모두 거절 처리 → 한 명 남았으면 우승
-    this.nextTimer = this.clock.setTimeout(() => {
-      const events: MEvent[] = [];
-      let mm = this.match!;
-      for (let s = 0; s < mm.n; s++) {
-        if (!canRebuy(mm, s)) continue;
-        const r = declineRebuy(mm, s);
-        mm = r.state;
-        events.push(...r.events);
-      }
-      this.match = mm;
-      if (events.length) this.announce(events);
-      if (mm.winner !== null) this.endMatch();
-      else this.scheduleNext();
-    }, REBUY_WAIT_MS);
+    if (this.activeCount() >= 2) this.nextTimer = this.clock.setTimeout(() => this.beginHand(), NEXT_HAND_MS);
   }
 
-  /** 다시 사기 (D-042): 탈락한 사람이 시작 칩으로 돌아온다 */
-  rebuy(client: Client): void {
-    const m = this.memberOf(client);
-    const seat = m ? this.seatOf(m) : -1;
-    const match = this.match;
-    if (!m || this.status !== 'playing' || seat < 0 || !match) return client.send({ type: 'error', message: '게임 중에 자리에 앉아 있어야 합니다' });
-    if (!canRebuy(match, seat)) return client.send({ type: 'error', message: '다시 살 수 없습니다' });
-    const r = rebuyMulti(match, seat);
-    this.match = r.state;
-    this.announce(r.events);
-    if (!this.match.hand || this.match.hand.result) this.scheduleNext();
-  }
-
-  /** 다시 사기 거절: 탈락 확정. 그 결과 한 명만 남으면 게임이 끝난다 */
-  declineRebuy(client: Client): void {
-    const m = this.memberOf(client);
-    const seat = m ? this.seatOf(m) : -1;
-    const match = this.match;
-    if (!m || this.status !== 'playing' || seat < 0 || !match || !canRebuy(match, seat)) return;
-    const r = declineRebuy(match, seat);
-    this.match = r.state;
-    if (r.events.length) this.announce(r.events);
-    if (!this.match.hand || this.match.hand.result) this.scheduleNext();
-  }
-
-  private endAfterHand = false;
 
   // ── 저장·복구 (D-044) ──
 
@@ -531,7 +458,6 @@ export class Room {
       minRatio: this.members.map((m) => this.minRatio.get(m.client) ?? null),
       leftClients: this.leftClients.map((c) => ({ name: c.name, userId: c.userId ?? null })),
       turnDeadline: this.turnDeadline,
-      endAfterHand: this.endAfterHand,
       botCount: this.botCount,
       gifted: this.gifted,
     };
@@ -551,14 +477,7 @@ export class Room {
     r.host = Math.min(snap.host, Math.max(0, r.members.length - 1));
     r.status = snap.status;
     r.matchId = snap.matchId;
-    r.match = snap.match
-      ? {
-          ...snap.match,
-          rebuysUsed: snap.match.rebuysUsed ?? Array(snap.match.n).fill(0),
-          declined: snap.match.declined ?? Array(snap.match.n).fill(false),
-          hand: snap.match.hand ? { ...snap.match.hand, board2: snap.match.hand.board2 ?? null, runItTwice: snap.match.hand.runItTwice ?? false } : null,
-        }
-      : null;
+    r.match = snap.match;
     r.seats = snap.seats.map((i) => (i >= 0 ? (r.members[i] ?? null) : null));
     r.names = snap.names.slice();
     r.handEvents = snap.handEvents.slice();
@@ -571,7 +490,6 @@ export class Room {
     });
     r.leftClients = snap.leftClients.map((c) => ({ name: c.name, userId: c.userId, send: () => {} }));
     r.turnDeadline = snap.turnDeadline;
-    r.endAfterHand = snap.endAfterHand;
     r.botCount = snap.botCount;
     r.gifted = snap.gifted ?? false;
     // 사람은 돌아오기를 기다린다
@@ -600,24 +518,6 @@ export class Room {
     }
     if (m.winner !== null) this.endMatch();
     else this.scheduleNext();
-  }
-
-  /** 방장이 캐시 게임을 끝낸다. 핸드 중이면 이번 핸드가 끝난 뒤에 */
-  endGame(client: Client): void {
-    if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 끝낼 수 있습니다' });
-    const m = this.match;
-    if (this.status !== 'playing' || !m) return;
-    if (this.settings.mode !== 'cash') return client.send({ type: 'error', message: '토너먼트는 한 명이 남으면 끝납니다' });
-    if (m.hand && !m.hand.result) {
-      this.endAfterHand = true;
-      for (const x of this.members) x.client.send({ type: 'chat', from: '🏁', seat: null, text: '방장이 이번 핸드 뒤에 게임을 끝냅니다', at: this.clock.now() });
-      return;
-    }
-    this.clock.clearTimeout(this.nextTimer);
-    const r = endMultiMatch(m);
-    this.match = r.state;
-    this.announce(r.events);
-    this.endMatch();
   }
 
   private beginHand(): void {
@@ -736,9 +636,8 @@ export class Room {
     this.clock.clearTimeout(this.botTimer);
     this.clock.clearTimeout(this.nextTimer);
     const m = this.match!;
-    // 캐시 게임은 리바이로 칩이 비교되지 않으므로 전적·레이팅에 넣지 않는다 (핸드 통계는 핸드마다 이미 반영됨)
-    // 칩 선물이 오간 게임도 등수가 실력이 아니므로 넣지 않는다 (D-052)
-    if (m.winner !== null && this.settings.mode !== 'cash' && !this.gifted) {
+    // 칩 선물이 오간 게임은 등수가 실력이 아니므로 전적·레이팅에 넣지 않는다 (D-052, 핸드 통계는 핸드마다 이미 반영됨)
+    if (m.winner !== null && !this.gifted) {
       // 등수: 우승자, 그 다음은 늦게 나간 순서
       const order = [m.winner, ...[...this.outOrder].reverse()].filter((s, i, a) => a.indexOf(s) === i);
       const clients = order.map((s) => this.seats[s]).filter((x): x is Member => !!x && !x.bot).map((x) => x.client);
@@ -826,7 +725,7 @@ export class Room {
       this.gifted = true;
       this.match = r.state;
       this.announce(r.events);
-      // 탈락자가 살아났으면 (다시 살 사람을 기다리던 중이었을 수 있다) 다음 핸드 예약을 다시 잡는다
+      // 탈락자가 살아났으면 다음 핸드 예약을 다시 잡는다
       if (match.out[to] && (!this.match.hand || this.match.hand.result)) this.scheduleNext();
     } catch (e) {
       client.send({ type: 'error', message: `선물할 수 없습니다: ${(e as Error).message ?? String(e)}` });

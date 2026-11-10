@@ -28,8 +28,6 @@ export function createMultiMatch(config: MatchConfig, seed: string, n: number, o
     stacks: opts.stacks ? opts.stacks.slice() : Array(n).fill(config.startingStack),
     out: Array(n).fill(false),
     left: Array(n).fill(false),
-    rebuysUsed: Array(n).fill(0),
-    declined: Array(n).fill(false),
     hand: null,
     winner: null,
     deckFor: opts.deckFor,
@@ -62,7 +60,6 @@ function cloneHand(h: MHandState): MHandState {
     ...h,
     burned: h.burned.slice(),
     board: h.board.slice(),
-    board2: h.board2 ? h.board2.slice() : null,
     inHand: h.inHand.slice(),
     hole: h.hole.map((x) => x.slice()),
     stacksStart: h.stacksStart.slice(),
@@ -153,7 +150,7 @@ export function startMultiHand(match: MMatchState): MStepResult {
   const h: MHandState = {
     handNo, seed, level, sb, bb, n, button, sbSeat, bbSeat,
     street: 'preflop',
-    deck, deckPos: 0, burned: [], board: [], board2: null, runItTwice: !!match.config.runItTwice,
+    deck, deckPos: 0, burned: [], board: [],
     inHand,
     hole: Array.from({ length: n }, () => [] as Card[]),
     stacksStart: match.stacks.slice(),
@@ -300,69 +297,13 @@ export function leaveMulti(match: MMatchState, seat: number): MStepResult {
   return { state: m, events };
 }
 
-// ── 다시 사기·캐시 게임 (D-042) ──
-
-/** 한 사람이 다시 살 수 있는 최대 횟수 */
-export function rebuyAllowance(config: MatchConfig): number {
-  return config.mode === 'cash' ? Number.POSITIVE_INFINITY : (config.rebuys ?? 0);
-}
-
-/** 지금 다시 살 수 있는가 (탈락했고, 나가지 않았고, 거절하지 않았고, 횟수가 남았다) */
-export function canRebuy(match: MMatchState, seat: number): boolean {
-  return !!match.out[seat] && !match.left[seat] && !match.declined[seat] && match.rebuysUsed[seat]! < rebuyAllowance(match.config);
-}
-
-/** 매치 종료 판정: 활동 중인 사람이 한 명뿐이고 다시 살 수 있는 사람도 없으면 그 사람이 우승 */
+/** 매치 종료 판정: 활동 중인 사람이 한 명뿐이면 그 사람이 우승 */
 function settle(match: MMatchState, events: MEvent[]): MMatchState {
   if (match.winner !== null) return match;
   const remaining = match.stacks.map((_, s) => s).filter((s) => active(match, s));
   if (remaining.length !== 1) return match;
-  if (match.stacks.some((_, s) => canRebuy(match, s))) return match;
   events.push({ t: 'matchEnd', winner: remaining[0]! });
   return { ...match, winner: remaining[0]! };
-}
-
-/** 탈락한 사람이 시작 칩으로 다시 들어온다. 핸드 중이어도 된다(탈락자는 그 핸드에 없다) — 다음 핸드부터 참가 */
-export function rebuyMulti(match: MMatchState, seat: number): MStepResult {
-  if (match.winner !== null) throw new Error('이미 끝난 매치다');
-  if (!canRebuy(match, seat)) throw new Error('다시 살 수 없다');
-  const amount = match.config.startingStack;
-  const stacks = match.stacks.slice();
-  stacks[seat] = amount;
-  const out = match.out.slice();
-  out[seat] = false;
-  const rebuysUsed = match.rebuysUsed.slice();
-  rebuysUsed[seat]!++;
-  let hand = match.hand;
-  if (hand && !hand.result) {
-    // 진행 중인 핸드의 스택 배열에도 반영한다 (끝나면 finish가 이 배열을 복사한다)
-    hand = cloneHand(hand);
-    hand.stacks[seat] = amount;
-  }
-  return { state: { ...match, stacks, out, rebuysUsed, hand }, events: [{ t: 'rebuy', seat, amount, stacks: (hand && !hand.result ? hand.stacks : stacks).slice() }] };
-}
-
-/** 다시 사기를 거절한다 (탈락 확정). 그 결과 한 명만 남으면 매치가 끝난다 */
-export function declineRebuy(match: MMatchState, seat: number): MStepResult {
-  if (!match.out[seat] || match.declined[seat]) return { state: match, events: [] };
-  const declined = match.declined.slice();
-  declined[seat] = true;
-  const events: MEvent[] = [];
-  let m: MMatchState = { ...match, declined };
-  if (!m.hand || m.hand.result) m = settle(m, events);
-  return { state: m, events };
-}
-
-/** 캐시 게임을 방장이 끝낸다: 남은 칩이 가장 많은 사람이 1등 (같으면 앞 좌석) */
-export function endMultiMatch(match: MMatchState): MStepResult {
-  if (match.winner !== null) return { state: match, events: [] };
-  if (match.hand && !match.hand.result) throw new Error('핸드가 끝난 뒤에 끝낼 수 있다');
-  let winner = -1;
-  match.stacks.forEach((x, s) => {
-    if (!match.left[s] && (winner < 0 || x > match.stacks[winner]!)) winner = s;
-  });
-  if (winner < 0) winner = 0;
-  return { state: { ...match, winner }, events: [{ t: 'matchEnd', winner }] };
 }
 
 /** 선물한 뒤 남겨야 하는 최소 스택 (다음 핸드의 빅 블라인드) — 0이 되면 탈락도 아니고 참가도 못 하는 상태가 생긴다 */
@@ -397,9 +338,8 @@ export function donateMulti(match: MMatchState, from: number, to: number, amount
   stacks[from]! -= amount;
   stacks[to]! += amount;
   const out = revive ? match.out.map((o, s) => (s === to ? false : o)) : match.out;
-  const declined = revive ? match.declined.map((d, s) => (s === to ? false : d)) : match.declined;
   // 핸드 사이에는 match.stacks가 기준, 핸드 중에는 hand.stacks가 기준(끝나면 finish가 복사한다)
-  const state: MMatchState = inProgress ? { ...match, out, declined, hand: { ...cloneHand(h), stacks } } : { ...match, out, declined, stacks };
+  const state: MMatchState = inProgress ? { ...match, out, hand: { ...cloneHand(h), stacks } } : { ...match, out, stacks };
   return { state, events: [{ t: 'donate', from, to, amount, stacks: stacks.slice() }] };
 }
 
@@ -466,21 +406,7 @@ function endStreet(h: MHandState, events: MEvent[]): void {
   collectBets(h, events);
   const canBet = liveSeats(h).filter((s) => h.stacks[s]! > 0).length;
   if (h.street === 'river' || canBet <= 1) {
-    // 런잇 트와이스 (D-042): 모두 올인이고 보드가 남았고 둘 이상 다투면, 남은 보드를 한 번 더 깐다
-    const twice = h.runItTwice && canBet <= 1 && h.board.length < 5 && liveSeats(h).length >= 2;
-    const dealt = h.board.length;
     while (h.board.length < 5) dealStreet(h, events);
-    if (twice) {
-      h.board2 = h.board.slice(0, dealt);
-      while (h.board2.length < 5) {
-        const burn = draw(h);
-        h.burned.push(burn);
-        events.push({ t: 'burn', card: burn });
-        const cards = Array.from({ length: h.board2.length === 0 ? 3 : 1 }, () => draw(h));
-        h.board2.push(...cards);
-        events.push({ t: 'street2', cards, board: h.board2.slice() });
-      }
-    }
     showdown(h, events);
     return;
   }
@@ -514,15 +440,8 @@ function showdown(h: MHandState, events: MEvent[]): void {
       const b = bestFive([...h.hole[s]!, ...h.board]);
       return { seat: s, hole: h.hole[s]!.slice(), score: b.score, bestFive: b.five };
     });
-  const second: MShowHand[] | undefined = h.board2
-    ? contenders.map((s) => {
-        const b = bestFive([...h.hole[s]!, ...h.board2!]);
-        return { seat: s, hole: h.hole[s]!.slice(), score: b.score, bestFive: b.five };
-      })
-    : undefined;
-  events.push(second ? { t: 'showdown', hands: shown, second } : { t: 'showdown', hands: shown });
+  events.push({ t: 'showdown', hands: shown });
   const scoreOf = new Map(shown.map((x) => [x.seat, evaluate([...x.hole, ...h.board])]));
-  const scoreOf2 = second ? new Map(second.map((x) => [x.seat, evaluate([...x.hole, ...h.board2!])])) : null;
 
   const won = h.stacks.map(() => 0);
   const split = (p: MPot, scores: Map<number, number>): MPotAward => {
@@ -534,14 +453,11 @@ function showdown(h: MHandState, events: MEvent[]): void {
     winners.forEach((s, i) => (won[s]! += shares[i]!));
     return { ...p, winners, shares };
   };
-  // 런잇 트와이스: 팟마다 반씩 (홀수 칩은 첫 번째 보드) 두 보드의 승자에게
-  const pots: MPotAward[] = computePots(h.contributed, h.folded, h.inHand).flatMap((p) =>
-    scoreOf2 ? [split({ ...p, amount: Math.ceil(p.amount / 2) }, scoreOf), split({ ...p, amount: Math.floor(p.amount / 2) }, scoreOf2)] : [split(p, scoreOf)],
-  );
-  award(h, events, won, pots, 'showdown', shown, second);
+  const pots: MPotAward[] = computePots(h.contributed, h.folded, h.inHand).map((p) => split(p, scoreOf));
+  award(h, events, won, pots, 'showdown', shown);
 }
 
-function award(h: MHandState, events: MEvent[], won: number[], pots: MPotAward[], endedBy: MHandResult['endedBy'], shown: MShowHand[], second?: MShowHand[]): void {
+function award(h: MHandState, events: MEvent[], won: number[], pots: MPotAward[], endedBy: MHandResult['endedBy'], shown: MShowHand[]): void {
   const pot = h.pot;
   won.forEach((w, s) => (h.stacks[s]! += w));
   h.pot = 0;
@@ -555,7 +471,6 @@ function award(h: MHandState, events: MEvent[], won: number[], pots: MPotAward[]
     winners: won.map((w, s) => (w > 0 ? s : -1)).filter((s) => s >= 0),
     pots,
     shown,
-    ...(second ? { second } : {}),
   };
   events.push({ t: 'handEnd', result: h.result });
 }

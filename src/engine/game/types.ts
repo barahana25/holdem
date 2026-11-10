@@ -20,13 +20,6 @@ export interface MatchConfig {
   blindLevels: readonly (readonly [number, number])[];
   /** N핸드마다 다음 레벨. null이면 상승 없음 */
   handsPerLevel: number | null;
-  /** 다인원 방 설정 (D-042). 1대1 엔진은 무시한다 */
-  /** 토너먼트(칩 0 = 탈락) 또는 캐시 게임(방장이 끝낼 때까지, 리바이 무제한) */
-  mode?: 'tournament' | 'cash';
-  /** 토너먼트에서 한 사람이 다시 살 수 있는 횟수 (기본 0) */
-  rebuys?: number;
-  /** 모두 올인이면 남은 보드를 두 번 깔아 팟을 반씩 (런잇 트와이스) */
-  runItTwice?: boolean;
 }
 
 export interface LegalActions {

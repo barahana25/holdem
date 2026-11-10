@@ -77,7 +77,7 @@ export function SettingsScreen() {
           <h2>게임</h2>
           <span className="tag">새 게임부터 적용</span>
         </header>
-        <Row label="난이도" hint="승률 추정 정확도·상대 레인지 추정·블러핑 빈도·레이즈 크기가 달라집니다">
+        <Row label="난이도" hint="높을수록 AI가 정확하게 판단합니다">
           <Segmented<Difficulty> value={s.difficulty} onChange={(difficulty) => s.update({ difficulty })} options={[{ value: 'easy', label: '쉬움' }, { value: 'normal', label: '보통' }, { value: 'hard', label: '어려움' }]} />
         </Row>
         <Row label="시작 블라인드">
@@ -106,7 +106,7 @@ export function SettingsScreen() {
         <Row label="승률 모드" hint="관전 시점에서는 컴퓨터 카드가 공개됩니다">
           <Segmented<EquityMode> value={s.equityMode} onChange={(equityMode) => s.update({ equityMode })} options={[{ value: 'player', label: '플레이어 시점' }, { value: 'spectator', label: '관전 시점' }]} />
         </Row>
-        <Row label="몬테카를로 시행 수" hint="많을수록 오차가 작아집니다 (오차 ∝ 1/√n)">
+        <Row label="승률 계산 횟수" hint="많을수록 정확하고 조금 느려집니다">
           <Segmented value={s.mcIterations} onChange={(mcIterations) => s.update({ mcIterations })} options={[{ value: 10_000, label: '1만' }, { value: 200_000, label: '20만' }, { value: 1_000_000, label: '100만' }]} />
         </Row>
       </section>
@@ -118,7 +118,7 @@ export function SettingsScreen() {
         <Row label="애니메이션 속도">
           <Segmented value={s.animSpeed} onChange={(animSpeed) => s.update({ animSpeed })} options={[{ value: 0.5, label: '느리게' }, { value: 1, label: '보통' }, { value: 1.6, label: '빠르게' }, { value: 3, label: '매우 빠르게' }, { value: 0, label: '끄기' }]} />
         </Row>
-        <Row label="AI 판단 근거 보기" hint="AI 패를 공개하고 추정 승률·팟 오즈·후보별 EV·선택 확률을 보여 줍니다">
+        <Row label="AI 판단 근거 보기" hint="AI 패와 AI가 그 행동을 고른 이유를 보여 줍니다">
           <label className="switch">
             <input type="checkbox" checked={s.showAiDebug} onChange={(e) => s.update({ showAiDebug: e.target.checked })} />
             <span />
@@ -136,7 +136,7 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
-        <Row label="목소리" hint="Joe·Bryce는 녹음 목소리(모든 기기에서 같은 소리). 브라우저 음성은 기기에 설치된 목소리를 씁니다">
+        <Row label="목소리" hint="녹음 목소리 또는 브라우저 음성">
           <VoiceSettings />
         </Row>
         <Row label="AI 코치 피드백" hint="핸드가 끝나면 내 결정을 평가해 점수와 한 줄 조언을 보여줍니다">

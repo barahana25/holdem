@@ -53,27 +53,28 @@ export function VerdictChip({ verdict, iconOnly = false }: { verdict: Verdict; i
   );
 }
 
-/** 결정 하나의 상세: 후보별 EV 표 */
+/** 결정 하나의 상세: 선택지별 예상 손익 (권하지 않는 선택은 내가 고른 것만 보인다) */
 function OptionTable({ d }: { d: DecisionReview }) {
+  const takenOf = (o: DecisionReview['options'][number]) => o.label === d.takenLabel || (d.taken.allIn && o.action.type === 'allin');
   return (
     <table className="dbg-table coach-options">
       <thead>
         <tr>
           <th>선택지</th>
-          <th>기대값</th>
+          <th>예상 손익</th>
         </tr>
       </thead>
       <tbody>
-        {d.options.map((o) => {
-          const isTaken = o.label === d.takenLabel || (d.taken.allIn && o.action.type === 'allin');
-          const isBest = o.label === d.bestLabel;
+        {d.options.filter((o) => !o.gated || takenOf(o)).map((o) => {
+          const isTaken = takenOf(o);
+          // 차이가 거의 없어 내 선택이 최선으로 판정됐으면 추천 표시도 내 선택에만
+          const isBest = d.isBest ? isTaken : o.label === d.bestLabel;
           return (
-            <tr key={o.label} className={`${isTaken ? 'taken' : ''}${isBest ? ' best' : ''}${o.gated ? ' gated' : ''}`}>
+            <tr key={o.label} className={`${isTaken ? 'taken' : ''}${isBest ? ' best' : ''}`}>
               <td>
                 {o.label}
                 {isTaken && <span className="mini-tag">내 선택</span>}
-                {isBest && !isTaken && <span className="mini-tag gold">최선</span>}
-                {o.gated && <span className="mini-tag muted" title="코치 기준으로 권하지 않는 선택">비권장</span>}
+                {isBest && !isTaken && <span className="mini-tag gold">추천</span>}
               </td>
               <td className={o.ev >= 0 ? 'pos' : 'neg'}>{won(Math.round(o.ev))}</td>
             </tr>
@@ -93,16 +94,17 @@ function OptionTable({ d }: { d: DecisionReview }) {
   );
 }
 
-export function DecisionRow({ d, defaultOpen = false, onJump }: { d: DecisionReview; defaultOpen?: boolean; onJump?: () => void }) {
+/** simple: 펼치는 상세 없이 한 줄 설명만 (리플레이 복기) */
+export function DecisionRow({ d, defaultOpen = false, onJump, simple = false }: { d: DecisionReview; defaultOpen?: boolean; onJump?: () => void; simple?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className={`decision verdict-bg-${d.verdict}`}>
-      <button className="decision-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className="decision-head" onClick={() => !simple && setOpen((o) => !o)} aria-expanded={simple ? undefined : open}>
         <span className="d-street">{STREET_NAME[d.street]}</span>
         <span className="d-action">{d.takenLabel}</span>
         <VerdictChip verdict={d.verdict} />
         <span className="d-loss">{d.lossBB >= 0.05 ? `−${won(Math.round(d.loss))}` : ''}</span>
-        <span className="d-caret">{open ? '▾' : '▸'}</span>
+        {!simple && <span className="d-caret">{open ? '▾' : '▸'}</span>}
       </button>
       <div className="d-note">
         {d.note}
@@ -113,23 +115,15 @@ export function DecisionRow({ d, defaultOpen = false, onJump }: { d: DecisionRev
         )}
       </div>
       <AnimatePresence initial={false}>
-        {open && (
+        {open && !simple && (
           <motion.div className="d-detail" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>
             <div className="dbg-grid">
-              <span>추정 승률</span>
-              <b>
-                {pct(d.equity)} <span className="muted">(상대 레인지 상위 {pct(d.rangeTop, 0)})</span>
-              </b>
-              <span>팟 오즈</span>
-              <b>{d.callAmount > 0 ? `${pct(d.potOdds)} (콜 ${won(d.callAmount)} / 팟 ${won(d.pot)})` : `– (팟 ${won(d.pot)})`}</b>
-              <span>손실</span>
-              <b>
-                {won(Math.round(d.loss))} · 팟의 {pct(d.lossPot, 0)}
-              </b>
-              {d.street !== 'preflop' && d.oppAhead !== null && (
+              <span>이길 확률</span>
+              <b>{pct(d.equity)}</b>
+              {d.callAmount > 0 && (
                 <>
-                  <span>실제</span>
-                  <b className="muted">{d.oppAhead ? '상대 우위' : '내 우위'} (판정 무관)</b>
+                  <span>콜하려면 필요</span>
+                  <b>{pct(d.potOdds)}</b>
                 </>
               )}
             </div>
@@ -142,50 +136,17 @@ export function DecisionRow({ d, defaultOpen = false, onJump }: { d: DecisionRev
 }
 
 /**
- * 핸드 하나의 AI 코치 전체 평가 (D-043). 게임 중 옆 패널에 잠깐 보였던 것과 같은 내용을 리플레이에서 언제든 다시 본다.
- * onJump(n): n번째 결정 직전 장면으로 이동
- */
-export function HandCoachReport({ review, onJump }: { review: HandReview; onJump?: (n: number) => void }) {
-  if (review.decisions.length === 0) return null;
-  return (
-    <section className="panel coach hand-report">
-      <header className="panel-head">
-        <h2>AI 코치 전체 평가</h2>
-        <span className="muted small">핸드 #{review.handNo} · 결정 {review.decisions.length}개</span>
-      </header>
-      <div className="coach-summary">
-        <ScoreRing score={review.score} />
-        <div className="coach-head">
-          <div className="coach-headline">{review.headline}</div>
-          <div className="muted small">
-            🎯 정확도 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 손실 {won(Math.round(review.loss))}
-          </div>
-        </div>
-      </div>
-      <div className="decision-list">
-        {review.decisions.map((d, n) => (
-          <DecisionRow key={d.actionIndex} d={d} defaultOpen={review.worst === d && d.severity >= 0.25} onJump={onJump ? () => onJump(n) : undefined} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/**
  * 리플레이 화면의 복기 (체스 복기식, D-031)
  *  - 내 결정 목록: 기호로 판정을 보이고, 누르면 그 결정 직전 장면으로 이동
- *  - mode 'before': 행동 직전 장면 → "이 자리에서 최선은 X, 당신은 Y"
- *  - mode 'after': 행동이 적용된 뒤 → 그 결정의 평가
+ *  - 지금 장면의 결정 하나를 한 줄로 설명 (추천 행동은 설명 문장에 들어 있다)
  */
-export function CoachNote({ review, decision, mode, onJump }: { review: HandReview; decision: DecisionReview | null; mode: 'before' | 'after' | null; onJump: (n: number) => void }) {
+export function CoachNote({ review, decision, onJump }: { review: HandReview; decision: DecisionReview | null; onJump: (n: number) => void }) {
   const idx = decision ? review.decisions.indexOf(decision) : -1;
   return (
     <section className="panel coach-note">
       <header className="panel-head">
         <h2>복기</h2>
-        <span className="muted small">
-          {review.score ?? '–'}점 · 🎯 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · {review.headline}
-        </span>
+        <span className="muted small">{review.score ?? '–'}점</span>
       </header>
       <div className="move-list" role="list" aria-label="내 결정">
         {review.decisions.map((d, n) => (
@@ -197,24 +158,9 @@ export function CoachNote({ review, decision, mode, onJump }: { review: HandRevi
         ))}
       </div>
       {decision ? (
-        <>
-          {mode === 'before' && (
-            <div className={`vs-line verdict-bg-${decision.verdict}`}>
-              <span>
-                ✅ <b>{decision.bestLabel}</b>
-              </span>
-              <span className="muted">vs</span>
-              <span>
-                🙋 <b>{decision.takenLabel}</b>
-              </span>
-              <VerdictChip verdict={decision.verdict} />
-              {decision.lossBB >= 0.05 && <span className="d-loss">−{won(Math.round(decision.loss))}</span>}
-            </div>
-          )}
-          <DecisionRow key={decision.actionIndex} d={decision} defaultOpen={mode === 'before'} />
-        </>
+        <DecisionRow key={decision.actionIndex} d={decision} simple />
       ) : (
-        <div className="muted small">결정을 누르면 그 장면으로 이동</div>
+        <div className="muted small">결정을 누르면 그 장면으로 갑니다</div>
       )}
     </section>
   );
@@ -266,7 +212,6 @@ export function ReviewGuide({
           <ScoreRing score={review.score} size={72} />
           <div>
             <div className="coach-headline">{review.headline}</div>
-            <div className="muted small">🎯 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 {won(Math.round(review.loss))} · {total}결정</div>
             <div className="guide-counts">
               {counts.map(([v, c]) => (
                 <span key={v}>
@@ -284,25 +229,11 @@ export function ReviewGuide({
             <VerdictChip verdict={decision.verdict} /> <b>{decision.takenLabel}</b>
             <span className="guide-just">{decision.justification}</span>
           </div>
-          <GuideDetail d={decision} />
         </div>
       ) : (
         <div className="muted small">{playing ? '▶ 재생 중…' : '▶ 계속'}</div>
       )}
     </section>
-  );
-}
-
-/** 안내 복기의 '자세히' (후보별 EV 표) */
-function GuideDetail({ d }: { d: DecisionReview }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div>
-      <button className="chip-btn" onClick={() => setOpen((o) => !o)}>
-        {open ? '접기' : '자세히'}
-      </button>
-      {open && <OptionTable d={d} />}
-    </div>
   );
 }
 

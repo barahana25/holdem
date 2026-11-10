@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, MView } from '../../src/engine/multi';
 import type { MEvent, MultiHandRecord } from '../../src/engine/multi';
-import { DEFAULT_ROOM_SETTINGS, HIDDEN_CARD, NEXT_HAND_MS, REBUY_WAIT_MS, RECONNECT_GRACE_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../../src/online/protocol';
+import { DEFAULT_ROOM_SETTINGS, HIDDEN_CARD, NEXT_HAND_MS, RECONNECT_GRACE_MS, type RoomSettings, type ServerMessage, TURN_MS } from '../../src/online/protocol';
 import { rotateArr, rotateEvent, toDisplay } from '../../src/online/remap';
 import { type Client, type Clock, Room } from '../../server/room';
 
@@ -372,73 +372,6 @@ describe('방 설정 (D-042)', () => {
     room2.start(a);
     expect(room2.join(d)).toContain('관전');
   });
-
-  it('토너먼트 리바이: 탈락하면 20초 안에 다시 살 수 있고, 거절하거나 시간이 지나면 탈락 확정', () => {
-    const { room, cs, clock } = setup(2, { ...SETTINGS, startingStack: 10_000, startingBB: 500, rebuys: 1 });
-    // 둘 다 올인할 때까지 진행 → 한 명이 0
-    for (let i = 0; i < 50 && !room.match!.hand!.result; i++) {
-      const h = room.match!.hand!;
-      room.act(cs[h.toAct!]!, { type: 'allin' });
-    }
-    expect(room.match!.hand!.result).toBeTruthy();
-    const busted = room.match!.stacks.indexOf(0);
-    expect(busted).toBeGreaterThanOrEqual(0);
-    expect(room.match!.winner).toBeNull(); // 다시 살 수 있으니 아직 안 끝남
-    expect(room.status).toBe('playing');
-    // 다시 사기 → 다음 핸드가 10,000으로 시작
-    room.rebuy(cs[busted]!);
-    expect(room.match!.stacks[busted]).toBe(10_000);
-    expect(cs[busted]!.events().at(-1)).toMatchObject({ t: 'rebuy', seat: 0, amount: 10_000 });
-    clock.advance(NEXT_HAND_MS);
-    expect(room.match!.hand!.handNo).toBe(2);
-    expect(room.match!.hand!.stacksStart[busted]).toBe(10_000);
-    // 누군가 탈락할 때까지 올인 핸드를 계속한다
-    let busted2 = -1;
-    for (let hand = 0; hand < 20 && busted2 < 0; hand++) {
-      for (let i = 0; i < 50 && !room.match!.hand!.result; i++) {
-        const h = room.match!.hand!;
-        room.act(cs[h.toAct!]!, { type: 'allin' });
-      }
-      busted2 = room.match!.stacks.indexOf(0);
-      if (busted2 < 0) clock.advance(NEXT_HAND_MS);
-    }
-    expect(busted2).toBeGreaterThanOrEqual(0);
-    if (busted2 === busted) expect(room.status).toBe('ended'); // 횟수를 다 써서 곧바로 끝
-    else {
-      expect(room.status).toBe('playing'); // 상대는 아직 다시 살 수 있다
-      clock.advance(REBUY_WAIT_MS);
-      expect(room.status).toBe('ended');
-    }
-  });
-
-  it('캐시 게임: 블라인드 고정, 리바이 무제한, 방장이 끝내면 칩 1위가 우승, 전적 훅은 호출되지 않는다', () => {
-    const { room, cs, clock } = setup(2, { ...SETTINGS, mode: 'cash', startingStack: 10_000, startingBB: 500, blindHands: 10 });
-    let ended = 0;
-    room.hooks = { matchEnded: () => ended++ };
-    expect(room.match!.config.handsPerLevel).toBeNull();
-    expect(cs[1]!.last('error')).toBeUndefined();
-    room.endGame(cs[1]!);
-    expect(cs[1]!.last('error')?.message).toContain('방장');
-    for (let i = 0; i < 50 && !room.match!.hand!.result; i++) {
-      const h = room.match!.hand!;
-      room.act(cs[h.toAct!]!, { type: 'allin' });
-    }
-    const busted = room.match!.stacks.indexOf(0);
-    expect(room.match!.winner).toBeNull();
-    room.rebuy(cs[busted]!);
-    room.rebuy(cs[busted]!); // 이미 살아 있음 → 거절
-    expect(cs[busted]!.last('error')?.message).toContain('다시 살 수 없습니다');
-    clock.advance(NEXT_HAND_MS);
-    expect(room.match!.hand!.handNo).toBe(2);
-    // 핸드 중에 끝내기 → 이번 핸드 뒤에
-    room.endGame(cs[0]!);
-    expect(room.status).toBe('playing');
-    playOut(room, cs);
-    expect(room.status).toBe('ended');
-    const rich = room.match!.stacks.indexOf(Math.max(...room.match!.stacks));
-    expect(room.match!.winner).toBe(rich);
-    expect(ended).toBe(0);
-  });
 });
 
 describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
@@ -578,12 +511,12 @@ describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
 });
 
 describe('공개 서버 악용 방지 (D-052)', () => {
-  /** 두 사람이 매번 올인해 토너먼트를 끝낸다 (리바이 대기도 시계로 넘긴다) */
+  /** 두 사람이 매번 올인해 토너먼트를 끝낸다 */
   function playToEnd(room: Room, cs: Fake[], clock: ReturnType<typeof fakeClock>) {
     for (let i = 0; i < 500 && room.status === 'playing'; i++) {
       const h = room.match!.hand;
       if (h && !h.result && h.toAct !== null) room.act(cs[h.toAct]!, { type: 'allin' });
-      else clock.advance(NEXT_HAND_MS + REBUY_WAIT_MS);
+      else clock.advance(NEXT_HAND_MS);
     }
     expect(room.status).toBe('ended');
   }

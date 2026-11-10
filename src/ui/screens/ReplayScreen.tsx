@@ -2,18 +2,18 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY } from '../../engine/ai';
 import { formatCards, parseCards } from '../../engine/cards';
 import type { MultiHandRecord } from '../../engine/multi';
-import { type AnyHandRecord, type HandRecord, replayHand, sameOutcome, type StreetEquityRecord } from '../../engine/records';
+import type { AnyHandRecord, HandRecord } from '../../engine/records';
 import { useCoach } from '../../store/coachStore';
 import { useNav } from '../../store/navStore';
 import { scaled, useSettings } from '../../store/settingsStore';
 import { ActionLog } from '../components/ActionLog';
-import { CoachNote, HandCoachReport, ReviewGuide, VerdictChip } from '../components/CoachPanel';
+import { CoachNote, ReviewGuide, VerdictChip } from '../components/CoachPanel';
 import { MultiTable } from '../components/MultiTable';
 import { ShareButton } from '../components/ShareButton';
 import { Table } from '../components/Table';
 import { applyMultiStep, expandMultiEvents, initialMultiVisual, multiSoundsForStep, multiStepDuration, type MVisualState, type MVisualStep } from '../director/multiVisual';
 import { applyStep, expandEvents, initialVisual, stepDuration, type VisualState, type VisualStep } from '../director/visual';
-import { pct, STREET_NAME, won } from '../format';
+import { won } from '../format';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useRecords } from '../hooks/useRecords';
 import { playSounds } from '../sound/player';
@@ -135,7 +135,7 @@ function useReplay<S, St extends AnyStep>({ rec, steps, states, duration, sounds
 
   const controls = (extra?: ReactNode) => (
     <div className="replay-controls">
-      <button className={`btn${guided ? '' : ' primary'}`} onClick={guided ? exitGuide : startGuide} disabled={!humanSteps.length} title="처음부터 내 결정을 하나씩 따라가며 정당성을 설명">
+      <button className={`btn${guided ? '' : ' primary'}`} onClick={guided ? exitGuide : startGuide} disabled={!humanSteps.length} title="처음부터 내 결정을 하나씩 따라가며 설명">
         {guided ? '복기 끝내기' : '복기 시작'}
       </button>
       <button className="btn" onClick={() => go(0)} title="처음 (Home)">⏮</button>
@@ -146,7 +146,6 @@ function useReplay<S, St extends AnyStep>({ rec, steps, states, duration, sounds
       <button className="btn" onClick={prevDecision} disabled={!humanSteps.length} title="이전 내 결정 (↑)">◀ 결정</button>
       <button className="btn" onClick={nextDecision} disabled={!humanSteps.length} title="다음 내 결정 (↓)">결정 ▶</button>
       <input type="range" min={0} max={last} value={index} onChange={(e) => go(Number(e.target.value))} aria-label="재생 위치" />
-      <span className="muted small">{index} / {last}</span>
       {extra}
     </div>
   );
@@ -154,21 +153,11 @@ function useReplay<S, St extends AnyStep>({ rec, steps, states, duration, sounds
   const coach = (
     <>
       {guided && <ReviewGuide review={review} decision={mode === 'before' ? decision : null} n={atDecision >= 0 ? atDecision : applied} atEnd={index >= last} playing={playing} onNext={guideNext} onRestart={startGuide} onExit={exitGuide} />}
-      {review && <HandCoachReport review={review} onJump={jumpDecision} />}
-      {!guided && review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} mode={mode} onJump={jumpDecision} />}
+      {!guided && review && review.decisions.length > 0 && <CoachNote review={review} decision={decision} onJump={jumpDecision} />}
     </>
   );
 
   return { state: states[index]!, controls, coach };
-}
-
-function EquityFact({ equity, street }: { equity: StreetEquityRecord[]; street: keyof typeof STREET_NAME }) {
-  const eq = equity.find((e) => e.street === street);
-  return (
-    <span>
-      {STREET_NAME[street]} 당시 내 승률: {eq ? `${pct(eq.win + eq.tie / 2)} (${eq.exact ? '정확' : `몬테카를로 ${eq.n.toLocaleString()}회`})` : '기록 없음'}
-    </span>
-  );
 }
 
 const Signed = ({ x }: { x: number }) => (
@@ -187,7 +176,6 @@ export function HandPlayer({ rec, active, autoGuide = false, shareable = true }:
     for (const s of steps) out.push(applyStep(out.at(-1)!, s));
     return out;
   }, [steps, rec]);
-  const verified = useMemo(() => sameOutcome(replayHand(rec), rec.events), [rec]);
   const { state: v, controls, coach } = useReplay({ rec, steps, states, duration: stepDuration, sounds: soundsForStep, active, autoGuide });
   const r = rec.result;
   return (
@@ -196,12 +184,7 @@ export function HandPlayer({ rec, active, autoGuide = false, shareable = true }:
         <div>
           <b>핸드 #{rec.handNo}</b> · 블라인드 {won(rec.blinds.sb)}/{won(rec.blinds.bb)} · 나 {formatCards(parseCards(rec.hole[0].join(' ')))} vs AI {formatCards(parseCards(rec.hole[1].join(' ')))}
         </div>
-        <span className="head-tags">
-          <span className={`tag ${verified ? 'ok' : 'warn'}`} title="저장된 시드와 행동으로 현재 엔진을 다시 돌려 같은 결과가 나오는지 확인">
-            {verified ? '결정론 검증 통과' : '현재 엔진과 결과 다름'}
-          </span>
-          {shareable && <ShareButton rec={rec} />}
-        </span>
+        <span className="head-tags">{shareable && <ShareButton rec={rec} />}</span>
       </div>
       <Table visual={v} turn={null} />
       {controls(
@@ -210,8 +193,6 @@ export function HandPlayer({ rec, active, autoGuide = false, shareable = true }:
         </label>,
       )}
       <div className="replay-facts">
-        <EquityFact equity={rec.equity} street={v.street} />
-        <span>프리플랍 이론 승률 {pct(rec.preflopEquity)} ({rec.startingHand})</span>
         <span>
           결과: {r.winner === 'split' ? '무승부' : r.winner === 0 ? '승리' : '패배'} ({r.endedBy === 'fold' ? '폴드' : '쇼다운'}) · <Signed x={r.playerDelta} />
         </span>
@@ -240,16 +221,11 @@ export function MultiHandPlayer({ rec, active, autoGuide = false, shareable = tr
         <div>
           <b>핸드 #{rec.handNo}</b> · {rec.n}인 · 블라인드 {won(rec.blinds.sb)}/{won(rec.blinds.bb)} · 나 {formatCards(parseCards(rec.hole[0]!.join(' ')))}
         </div>
-        <span className="head-tags">
-          <span className="tag">온라인 · 내 시점 기록</span>
-          {shareable && <ShareButton rec={rec} />}
-        </span>
+        <span className="head-tags">{shareable && <ShareButton rec={rec} />}</span>
       </div>
       <MultiTable visual={v} names={rec.names} />
       {controls()}
       <div className="replay-facts">
-        <EquityFact equity={rec.equity} street={v.street} />
-        <span>프리플랍 이론 승률(1명 기준) {pct(rec.preflopEquity)} ({rec.startingHand})</span>
         <span>
           결과: {r.winners.includes(0) ? (r.winners.length > 1 ? '나눔' : '승리') : '패배'} ({r.endedBy === 'fold' ? '폴드' : '쇼다운'}) · <Signed x={r.playerDelta} />
         </span>

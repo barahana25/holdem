@@ -117,7 +117,7 @@ describe('다인원 코치', () => {
     expect(last.oppAhead).toBeNull();
     // 리버는 상대 1명만 남았으므로 인원 표시 없음, 플랍은 3인 팟이므로 표시
     expect(last.situation).not.toContain('👥');
-    expect(rv.decisions.find((d) => d.street === 'flop')!.situation).toContain('👥 2명');
+    expect(rv.decisions.find((d) => d.street === 'flop')!.situation).toContain('👥 상대 2명');
   });
 
   it('무작위 다인원 핸드: 기록 → 평가가 항상 끝나고, 퇴장 폴드도 재현된다', () => {
