@@ -164,6 +164,7 @@ export function MultiTable({
   hero = 0,
   reactions = {},
   bubbles = {},
+  fit = false,
 }: {
   visual: MVisualState;
   names: string[];
@@ -174,6 +175,8 @@ export function MultiTable({
   hero?: number | null;
   reactions?: Record<number, { emoji: string; id: number }>;
   bubbles?: Record<number, { text: string; id: number }>;
+  /** 게임 화면: 창 높이에도 맞춰 행동 버튼이 스크롤 없이 보이게 */
+  fit?: boolean;
 }) {
   const speed = useSettings((s) => s.animSpeed);
   const counts: Record<string, number> = {};
@@ -184,7 +187,7 @@ export function MultiTable({
     counts[c.loc] = k + 1;
   }
   return (
-    <Stage>
+    <Stage fit={fit}>
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} pos={M_DECK} />
       {v.cards.map((c) => (

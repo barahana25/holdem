@@ -453,7 +453,7 @@ function Game({ active }: { active: boolean }) {
           <button className="chip-btn" onClick={s.leave}>나가기</button>
         </div>
         <div className="table-wrap">
-          <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline || null} turnMs={s.turn?.ms ?? 30_000} hero={s.spectator ? null : 0} reactions={s.reactions} bubbles={s.bubbles} />
+          <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline || null} turnMs={s.turn?.ms ?? 30_000} hero={s.spectator ? null : 0} reactions={s.reactions} bubbles={s.bubbles} fit />
           {s.phase === 'matchOver' && v.matchWinner !== null && (
             <div className="overlay">
               <div className={`overlay-card ${v.matchWinner === 0 && !s.spectator ? 'win' : 'lose'}`}>

@@ -10,18 +10,46 @@ import { AnimatedNumber } from './AnimatedNumber';
 import { ChipStack } from './ChipStack';
 import { CardBack, CardFace } from './PlayingCard';
 
-/** 1000×640 가상 무대를 컨테이너 폭에 맞춰 확대/축소 */
-export function Stage({ children }: { children: ReactNode }) {
+/** fit일 때 테이블이 이보다 낮아지지는 않는다 (아주 낮은 창에서는 차라리 스크롤) */
+const FIT_MIN_H = 300;
+
+/**
+ * 1000×640 가상 무대를 컨테이너 폭에 맞춰 확대/축소.
+ * fit: 게임 화면 — 창 높이에도 맞춰, 테이블 아래의 행동 버튼(.table-col 안에서 무대 아래에 오는 것)이 스크롤 없이 보이게 줄인다.
+ *      아래 영역 높이는 차례마다 조금씩 달라지므로 가장 컸던 값을 쓰고(테이블이 들썩이지 않게), 창·폭이 바뀔 때만 다시 잰다.
+ */
+export function Stage({ children, fit = false }: { children: ReactNode; fit?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
     const el = ref.current!;
-    const ro = new ResizeObserver(([entry]) => setScale(entry!.contentRect.width / STAGE.w));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    const host = el.parentElement!;
+    let below = 0;
+    const update = (remeasure: boolean) => {
+      const byWidth = host.clientWidth / STAGE.w;
+      if (!fit || byWidth === 0) return setScale(byWidth);
+      const col = el.closest('.table-col');
+      const r = el.getBoundingClientRect();
+      const now = col ? Math.max(0, col.getBoundingClientRect().bottom - r.bottom) : 0;
+      below = remeasure ? now : Math.max(below, now);
+      const avail = window.innerHeight - (r.top + window.scrollY) - below - 16;
+      setScale(Math.min(byWidth, Math.max(avail, FIT_MIN_H) / STAGE.h));
+    };
+    const onResize = () => update(true);
+    const hostRo = new ResizeObserver(onResize);
+    hostRo.observe(host);
+    const col = fit ? el.closest('.table-col') : null;
+    const colRo = new ResizeObserver(() => update(false));
+    if (col) colRo.observe(col);
+    if (fit) window.addEventListener('resize', onResize);
+    return () => {
+      hostRo.disconnect();
+      colRo.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [fit]);
   return (
-    <div ref={ref} className="stage-outer" style={{ height: STAGE.h * scale }}>
+    <div ref={ref} className="stage-outer" style={{ height: STAGE.h * scale, ...(fit ? { width: STAGE.w * scale, margin: '0 auto' } : {}) }}>
       <div className="stage" style={{ width: STAGE.w, height: STAGE.h, transform: `scale(${scale})` }}>
         {children}
       </div>
@@ -251,7 +279,7 @@ function ResultBanner({ v, oppName = '컴퓨터' }: { v: VisualState; oppName?: 
 }
 
 /** 화면 상태(visual)만 받아 그린다. 게임 화면과 리플레이 화면이 같이 쓴다. turn = 지금 행동할 좌석(강조) */
-export function Table({ visual: v, thinking = null, turn = null, oppName, revealSeat = null }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null; oppName?: string; revealSeat?: Seat | null }) {
+export function Table({ visual: v, thinking = null, turn = null, oppName, revealSeat = null, fit = false }: { visual: VisualState; thinking?: Seat | null; turn?: Seat | null; oppName?: string; revealSeat?: Seat | null; fit?: boolean }) {
   const speed = useSettings((s) => s.animSpeed);
   const toast = useToast(v);
 
@@ -264,7 +292,7 @@ export function Table({ visual: v, thinking = null, turn = null, oppName, reveal
   }
 
   return (
-    <Stage>
+    <Stage fit={fit}>
       <Felt />
       <Deck shuffling={v.shuffling} seq={v.seq} speed={speed} />
       {v.cards.map((c) => (
