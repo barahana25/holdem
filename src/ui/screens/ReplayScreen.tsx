@@ -356,5 +356,11 @@ export function ReplayLog({ rec }: { rec: AnyHandRecord }) {
     [rec],
   );
   const names = isMulti(rec) ? rec.names : null;
-  return <ActionLog log={full} title="핸드 전체 기록" who={names ? (s) => (s === 0 ? '나' : (names[s] ?? '?').slice(0, 4)) : undefined} />;
+  return <ActionLog log={full} title="핸드 전체 기록" who={names ? (s) => (s === 0 ? '나' : shortName(names[s] ?? '?')) : undefined} />;
+}
+
+/** 기록에 쓸 짧은 이름: 이모지가 반으로 잘리지 않게 글자 단위로 6자까지 ("🤖 보통 1"은 그대로) */
+function shortName(name: string): string {
+  const chars = Array.from(name);
+  return chars.length <= 6 ? name : `${chars.slice(0, 5).join('')}…`;
 }
