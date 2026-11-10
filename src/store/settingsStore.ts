@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceKind: 'joe',
   voiceLang: 'en',
   voiceName: null,
-  drawers: { equity: true, coach: true, ranks: false, chat: false },
+  drawers: { equity: true, coach: true, ranks: true, chat: false },
   music: false,
   musicVolume: 0.4,
 };
@@ -89,7 +89,16 @@ export const useSettings = create<SettingsStore>()(
       update: (patch) => set(patch),
       reset: () => set(DEFAULT_SETTINGS),
     }),
-    { name: 'holdem-settings', version: 1 },
+    {
+      name: 'holdem-settings',
+      version: 2,
+      // v2: 족보 서랍을 기본으로 연다 — 이미 저장된 설정도 한 번 열린 상태로 옮긴다
+      migrate: (persisted, version) => {
+        const s = (persisted ?? {}) as Partial<Settings>;
+        if (version < 2 && s.drawers) s.drawers = { ...s.drawers, ranks: true };
+        return s as SettingsStore;
+      },
+    },
   ),
 );
 

@@ -452,6 +452,12 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .pick-list button .muted { grid-column: 1 / -1; font-size: 11.5px; }
 .res-win { color: #9fd7a5; } .res-loss { color: #e6a3a3; } .res-abandoned, .res-in-progress { color: var(--muted); }
 .replay-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.replay-right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.replay-view { align-self: flex-start; }
+/* 코치 기록: 핸드별 카드 (넓으면 두세 줄로) */
+.coach-log { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; align-items: start; }
+.coach-card { scroll-margin-top: 70px; }
+.coach-card .panel-head h2 { flex: 1; }
 .replay-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .replay-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; flex-wrap: wrap; }
 .tag.ok { color: #9fd7a5; border-color: #2f5a3a; }
