@@ -40,9 +40,15 @@ export function BetControls({
     const { maxBet: bet, myBet, potTotal, bb, street } = situation;
     const potAfterCall = potTotal + (bet - myBet);
     const clamp = (x: number) => Math.min(Math.max(Math.round((x / bb) * 2) * (bb / 2), legal.minRaiseTo!), legal.maxRaiseTo!);
-    const list: { label: string; to: number }[] = [];
-    if (street === 'preflop' && bet === bb) list.push({ label: won(clamp(bb * 2.5)), to: clamp(bb * 2.5) });
-    list.push({ label: '½팟', to: clamp(bet + potAfterCall / 2) }, { label: '¾팟', to: clamp(bet + potAfterCall * 0.75) }, { label: '팟', to: clamp(bet + potAfterCall) });
+    // 칩 모양 버튼 (D-054): ½팟·¾팟·팟·올인. 프리플랍 첫 레이즈는 금액 알약 하나를 앞에 더 둔다
+    const list: { label: string; to: number; chip: 'half' | 'three' | 'pot' | 'allin' | null }[] = [];
+    if (street === 'preflop' && bet === bb) list.push({ label: won(clamp(bb * 2.5)), to: clamp(bb * 2.5), chip: null });
+    list.push(
+      { label: '½팟', to: clamp(bet + potAfterCall / 2), chip: 'half' },
+      { label: '¾팟', to: clamp(bet + potAfterCall * 0.75), chip: 'three' },
+      { label: '팟', to: clamp(bet + potAfterCall), chip: 'pot' },
+      { label: '올인', to: legal.maxRaiseTo!, chip: 'allin' },
+    );
     return list;
   }, [legal, situation]);
 
@@ -118,7 +124,7 @@ export function BetControls({
           </label>
           <div className="presets">
             {presets.map((p) => (
-              <button key={p.label} className="chip-btn" disabled={!legal?.canRaise} onClick={() => setDraft(String(p.to))}>
+              <button key={p.label} type="button" className={p.chip ? `chip-btn chip chip-${p.chip}` : 'chip-btn'} disabled={!legal?.canRaise} onClick={() => setDraft(String(p.to))} title={`${p.label} → ${won(p.to)}`}>
                 {p.label}
               </button>
             ))}

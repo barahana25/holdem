@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNav, type Tab } from './store/navStore';
 import { AchievementToast } from './ui/components/AchievementToast';
+import { LogoMark } from './ui/components/Logo';
 import { CoachScreen } from './ui/screens/CoachScreen';
 import { OnlineScreen } from './ui/screens/OnlineScreen';
 import { RankingScreen } from './ui/screens/RankingScreen';
@@ -50,7 +51,8 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">♠</span> Hold'em Lab
+          <LogoMark />
+          <span className="brand-text">Hold'em Lab</span>
         </div>
         <nav className="tabs">
           {TABS.map((t) => (

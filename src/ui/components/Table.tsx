@@ -76,14 +76,31 @@ export function Felt() {
           <stop offset="70%" stopColor="#13603b" />
           <stop offset="100%" stopColor="#0b432a" />
         </radialGradient>
+        {/* 가죽 레일 (D-054): 위는 밝고 아래는 어두운 그라데이션 + 스티치 선 */}
         <linearGradient id={`rail-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#5a3a22" />
-          <stop offset="50%" stopColor="#3b2414" />
-          <stop offset="100%" stopColor="#2a190d" />
+          <stop offset="0%" stopColor="#6b4427" />
+          <stop offset="45%" stopColor="#3e2516" />
+          <stop offset="100%" stopColor="#24150b" />
         </linearGradient>
+        <linearGradient id={`rail-hi-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.16" />
+          <stop offset="40%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        {/* 펠트 노이즈 질감: 아주 옅은 알갱이 (정적 요소라 한 번만 그려진다) */}
+        <filter id={`grain-${id}`} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" stitchTiles="stitch" />
+          <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.4 0" />
+        </filter>
+        <clipPath id={`felt-clip-${id}`}>
+          <rect x="44" y="84" width="912" height="472" rx="236" />
+        </clipPath>
       </defs>
       <rect x="30" y="70" width="940" height="500" rx="250" fill={`url(#rail-${id})`} />
+      <rect x="30" y="70" width="940" height="500" rx="250" fill={`url(#rail-hi-${id})`} />
+      <rect x="37" y="77" width="926" height="486" rx="243" fill="none" stroke="#c4925e" strokeOpacity="0.55" strokeWidth="1.2" strokeDasharray="5 4.5" />
       <rect x="44" y="84" width="912" height="472" rx="236" fill={`url(#felt-${id})`} />
+      <rect x="44" y="84" width="912" height="472" rx="236" fill="#ffffff" fillOpacity="0.04" filter={`url(#grain-${id})`} clipPath={`url(#felt-clip-${id})`} />
+      <rect x="46" y="86" width="908" height="468" rx="234" fill="none" stroke="#000000" strokeOpacity="0.5" strokeWidth="5" />
       <rect x="70" y="108" width="860" height="424" rx="212" fill="none" stroke="#e8c36a" strokeOpacity="0.28" strokeWidth="2" />
       <text x="500" y="392" textAnchor="middle" fill="#ffffff" fillOpacity="0.07" fontSize="34" fontWeight="800" letterSpacing="8" fontFamily="Georgia, serif">
         HOLD'EM LAB
