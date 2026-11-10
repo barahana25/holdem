@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { DIFFICULTY } from '../../engine/ai';
 import { formatCards, parseCards } from '../../engine/cards';
 import type { MultiHandRecord } from '../../engine/multi';
@@ -249,15 +249,22 @@ export const isMulti = (r: AnyHandRecord): r is MultiHandRecord => 'kind' in r &
  * 이 게임의 핸드별 코치 평가를 한 화면에 (게임 중 테이블 옆 AI 코치에 떴던 것과 같은 내용).
  * onOpen(핸드, n): 그 핸드를 재생 화면으로 열고 n번째 내 결정 직전 장면으로
  */
-function MatchCoachLog({ hands, byHand, onOpen }: { hands: AnyHandRecord[]; byHand: Record<string, HandReview | undefined>; onOpen: (handId: string, n?: number) => void }) {
+function MatchCoachLog({ hands, byHand, onOpen, currentId }: { hands: AnyHandRecord[]; byHand: Record<string, HandReview | undefined>; onOpen: (handId: string, n?: number) => void; currentId: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 지금 재생 중인 핸드 카드가 보이게 — 상자 안에서만 스크롤한다 (scrollIntoView는 페이지까지 움직인다, D-030)
+    const b = box.current;
+    const card = currentId ? b?.querySelector<HTMLElement>(`[data-hand="${currentId}"]`) : null;
+    if (b && card) b.scrollTop = card.offsetTop - b.offsetTop - 4;
+  }, [currentId, hands.length]);
   if (hands.length === 0) return <div className="panel muted">보여 줄 핸드가 없습니다</div>;
   return (
-    <div className="coach-log">
+    <div className="coach-log" ref={box}>
       {hands.map((h) => {
         const rv = byHand[h.id];
         const delta = h.result.playerDelta;
         return (
-          <section key={h.id} id={`coach-card-${h.id}`} className="panel coach coach-card">
+          <section key={h.id} data-hand={h.id} className={`panel coach coach-card${h.id === currentId ? ' current' : ''}`}>
             <header className="panel-head">
               <h2>
                 핸드 #{h.handNo} <span className="muted small">{h.startingHand}</span>
@@ -330,21 +337,15 @@ export function ReplayScreen({ active }: { active: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentMatch, hands.length]);
   const [onlyMistakes, setOnlyMistakes] = useState(false);
-  // 오른쪽 보기: 핸드 재생 / 이 게임의 코치 기록 전체
-  const [view, setView] = useState<'hand' | 'coach'>('hand');
+  const shownHands = onlyMistakes ? hands.filter((h) => byHand[h.id]?.decisions.some((d) => d.verdict === 'mistake' || d.verdict === 'blunder' || d.verdict === 'inaccuracy')) : hands;
   // 코치 기록에서 결정을 눌렀을 때: 그 핸드의 n번째 결정으로 (seq가 바뀌면 재생 화면을 새로 열어 다시 이동)
   const [jump, setJump] = useState<{ handId: string; n: number; seq: number } | null>(null);
   const openFromLog = (id: string, n?: number) => {
     setHandId(id);
     setJump(n === undefined ? null : { handId: id, n, seq: (jump?.seq ?? 0) + 1 });
-    setView('hand');
   };
-  const pickHand = (id: string) => {
-    setHandId(id);
-    // 코치 기록을 보는 중이면 그 핸드 카드로 스크롤만
-    if (view === 'coach') document.getElementById(`coach-card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-  const shownHands = onlyMistakes ? hands.filter((h) => byHand[h.id]?.decisions.some((d) => d.verdict === 'mistake' || d.verdict === 'blunder' || d.verdict === 'inaccuracy')) : hands;
+  // 오른쪽 열: 이 게임의 코치 기록(기본) / 이 핸드의 행동 기록
+  const [sideTab, setSideTab] = useState<'coach' | 'log'>('coach');
 
   if (error) return <div className="panel">기록을 읽지 못했습니다: {error}</div>;
   if (!data) return <div className="panel muted">불러오는 중…</div>;
@@ -378,7 +379,7 @@ export function ReplayScreen({ active }: { active: boolean }) {
             {shownHands.map((h) => {
               const rv = byHand[h.id];
               return (
-                <button key={h.id} className={h.id === rec?.id ? 'on' : ''} onClick={() => pickHand(h.id)}>
+                <button key={h.id} className={h.id === rec?.id ? 'on' : ''} onClick={() => setHandId(h.id)}>
                   <span>#{h.handNo}</span>
                   <span>{h.startingHand}</span>
                   <span className={h.result.playerDelta >= 0 ? 'pos' : 'neg'}>
@@ -405,30 +406,28 @@ export function ReplayScreen({ active }: { active: boolean }) {
           </div>
         </section>
       </aside>
-      <div className="replay-right">
-        <div className="segmented replay-view" role="tablist" aria-label="보기">
-          <button type="button" role="tab" aria-selected={view === 'hand'} className={view === 'hand' ? 'on' : ''} onClick={() => setView('hand')}>
-            🎬 핸드 재생
-          </button>
-          <button type="button" role="tab" aria-selected={view === 'coach'} className={view === 'coach' ? 'on' : ''} onClick={() => setView('coach')}>
-            🧠 코치 기록
-          </button>
+      {rec ? (
+        <div className="replay-body">
+          {isMulti(rec) ? (
+            <MultiHandPlayer key={`${rec.id}-${jump?.seq ?? 0}`} rec={rec} active={active} autoGuide={rec.id === autoGuideId} startDecision={jump?.handId === rec.id ? jump.n : undefined} />
+          ) : (
+            <HandPlayer key={`${rec.id}-${jump?.seq ?? 0}`} rec={rec} active={active} autoGuide={rec.id === autoGuideId} startDecision={jump?.handId === rec.id ? jump.n : undefined} />
+          )}
+          <aside className="replay-aside">
+            <div className="segmented" role="tablist" aria-label="오른쪽 패널">
+              <button type="button" role="tab" aria-selected={sideTab === 'coach'} className={sideTab === 'coach' ? 'on' : ''} onClick={() => setSideTab('coach')}>
+                🧠 코치 기록
+              </button>
+              <button type="button" role="tab" aria-selected={sideTab === 'log'} className={sideTab === 'log' ? 'on' : ''} onClick={() => setSideTab('log')}>
+                📜 핸드 기록
+              </button>
+            </div>
+            {sideTab === 'coach' ? <MatchCoachLog hands={shownHands} byHand={byHand} onOpen={openFromLog} currentId={rec.id} /> : <ReplayLog rec={rec} />}
+          </aside>
         </div>
-        {view === 'coach' ? (
-          <MatchCoachLog hands={shownHands} byHand={byHand} onOpen={openFromLog} />
-        ) : rec ? (
-          <div className="replay-body">
-            {isMulti(rec) ? (
-              <MultiHandPlayer key={`${rec.id}-${jump?.seq ?? 0}`} rec={rec} active={active} autoGuide={rec.id === autoGuideId} startDecision={jump?.handId === rec.id ? jump.n : undefined} />
-            ) : (
-              <HandPlayer key={`${rec.id}-${jump?.seq ?? 0}`} rec={rec} active={active} autoGuide={rec.id === autoGuideId} startDecision={jump?.handId === rec.id ? jump.n : undefined} />
-            )}
-            <ReplayLog rec={rec} />
-          </div>
-        ) : (
-          <div className="panel muted">핸드를 고르세요</div>
-        )}
-      </div>
+      ) : (
+        <div className="panel muted">핸드를 고르세요</div>
+      )}
     </div>
   );
 }
