@@ -106,7 +106,7 @@ const http = createServer((req, res) => {
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
   if (!existsSync(file)) {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end(`Hold'em Lab 온라인 서버 · 방 ${rooms.size}개 (dist 없음: npm run build)`);
+    res.end(`Hold'em 온라인 서버 · 방 ${rooms.size}개 (dist 없음: npm run build)`);
     return;
   }
   const headers: Record<string, string> = {
@@ -313,7 +313,7 @@ for (const snap of persistence.load()) {
 }
 if (rooms.size) console.log(`방 ${rooms.size}개 복구 (${persistence.file})`);
 
-http.listen(PORT, HOST, () => console.log(`Hold'em Lab 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
+http.listen(PORT, HOST, () => console.log(`Hold'em 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
 
 // 배포 플랫폼의 종료 신호에 깔끔하게 내려간다
 for (const sig of ['SIGTERM', 'SIGINT'] as const)

@@ -102,7 +102,7 @@ export function Felt() {
       <rect x="46" y="86" width="908" height="468" rx="234" fill="none" stroke="#000000" strokeOpacity="0.5" strokeWidth="5" />
       <rect x="70" y="108" width="860" height="424" rx="212" fill="none" stroke="#e8c36a" strokeOpacity="0.28" strokeWidth="2" />
       <text x="500" y="392" textAnchor="middle" fill="#ffffff" fillOpacity="0.07" fontSize="34" fontWeight="800" letterSpacing="8" fontFamily="Georgia, serif">
-        HOLD'EM LAB
+        HOLD'EM
       </text>
       {/* 보드 카드 자리 */}
       {[0, 1, 2, 3, 4].map((i) => (

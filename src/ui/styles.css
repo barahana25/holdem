@@ -275,7 +275,8 @@ main:has(> .screen:not([hidden]) .table-col) { max-width: 1880px; }
 }
 .action-bar.center { display: flex; justify-content: center; }
 .action-bar.waiting .ab-buttons, .action-bar.waiting .ab-raise { opacity: 0.45; }
-.ab-wait { position: absolute; right: 14px; top: -26px; font-size: 14px; font-weight: 700; color: var(--gold); }
+/* 대기 문구는 행동 바 안 오른쪽에 (바 위에 띄우면 옆 서랍 열 아래 끝과 겹친다, D-055) */
+.ab-wait { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 14px; font-weight: 700; color: var(--gold); pointer-events: none; }
 .ab-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn {
   border: 1px solid #344339; background: #1c2822; border-radius: 10px; padding: 11px 18px; cursor: pointer;

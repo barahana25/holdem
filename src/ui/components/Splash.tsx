@@ -32,7 +32,7 @@ export function Splash() {
         <motion.div className="splash" role="status" aria-label="불러오는 중" initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
           <motion.div className="splash-inner" initial={{ scale: 0.86, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.35, ease: [0.22, 0.9, 0.3, 1] }}>
             <LogoMark size={84} />
-            <div className="splash-title">Hold'em Lab</div>
+            <div className="splash-title">Hold'em</div>
           </motion.div>
         </motion.div>
       )}

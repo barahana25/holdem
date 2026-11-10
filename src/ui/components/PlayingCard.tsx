@@ -137,9 +137,6 @@ export const CardBack = memo(function CardBack() {
       <ellipse cx="50" cy="70" rx="22" ry="29" fill="#6e1322" stroke="#e8c36a" strokeWidth="2" />
       <ellipse cx="50" cy="70" rx="18" ry="25" fill="none" stroke="#e8c36a" strokeWidth="0.6" strokeOpacity="0.7" strokeDasharray="2 2" />
       <path transform="translate(50 60) scale(0.26) translate(-50 -50)" fill="#e8c36a" d="M50 3 C68 26 97 42 97 63 C97 78 86 87 73 87 C64 87 57 83 54 77 C55 87 59 93 68 98 L32 98 C41 93 45 87 46 77 C43 83 36 87 27 87 C14 87 3 78 3 63 C3 42 32 26 50 3 Z" />
-      <text x="50" y="88" textAnchor="middle" fontSize="9" fontWeight="800" fill="#e8c36a" letterSpacing="1.5" fontFamily="Georgia, serif">
-        HL
-      </text>
     </svg>
   );
 });

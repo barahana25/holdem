@@ -70,7 +70,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <LogoMark />
-          <span className="brand-text">Hold'em Lab</span>
+          <span className="brand-text">Hold'em</span>
         </div>
         <nav className="tabs">
           {TABS.map((t) => (

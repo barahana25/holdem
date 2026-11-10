@@ -72,7 +72,7 @@ export function Heatmap({ grid, metric }: { grid: HeatCell[][]; metric: HeatMetr
   return (
     <div className="heatmap-wrap">
       {/* 격자가 길어 아래에 두면 위쪽 칸을 볼 때 화면 밖에 있다 → 격자 위에 둔다 */}
-      <div className="heat-detail">{hover ? detailText(hover) : <span className="muted">칸에 마우스를 올리면 자세히 보입니다 · 위 삼각형 수티드(s), 아래 삼각형 오프수트(o), 대각선 페어</span>}</div>
+      <div className="heat-detail">{hover ? detailText(hover) : null}</div>
       <div className="heatmap" role="grid" aria-label="169 시작핸드 히트맵">
         {cells.map((c) => {
           const v = value(c, metric);
