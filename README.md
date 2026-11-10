@@ -9,6 +9,7 @@
 - 온라인 2~10명: 서버가 덱을 쥐고 각자 자기 카드만 받음, 사이드 팟, 토너먼트(한 명이 남을 때까지)
 - 공개 방 목록, 숫자 4자리 비밀번호 방, 관전, 재접속(60초), 서버 재시작 복구, 채팅·말풍선·칩 선물, AI 봇
 - 계정(선택)·전적·다인원 Elo 랭킹·업적, 핸드 공유 링크
+- 게임다운 화면: 테이블 중심 레이아웃(보조 패널은 여닫는 서랍), SVG 아바타·차례 시간 고리, 승리·올인 연출, 빠른 참가 로비, 배경 음악(선택)
 
 설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md)
 
@@ -54,4 +55,6 @@ Windows에서는 `홀덤서버_켜기.bat`을 더블클릭해도 됩니다(처�
 
 - 효과음: Kenney Casino Audio (CC0) — `public/sfx/LICENSE-kenney-casino-audio.txt`
 - 행동 음성: 오픈소스 TTS Piper로 만든 클립, 목소리 데이터셋 CC0·공개 도메인 — `public/voice/LICENSE.txt`
-- 카드·칩·UI는 전부 SVG·CSS로 직접 그렸습니다.
+- 숫자 글꼴: Russo One (Google Fonts, SIL OFL 1.1) — `public/fonts/OFL-RussoOne.txt`, `public/fonts/README.txt`
+- 배경 음악: "Coffee House Bump" by OatCog (OpenGameArt, CC0) — `public/music/LICENSE.txt`
+- 카드·칩·아바타·로고·UI는 전부 SVG·CSS로 직접 그렸습니다.
