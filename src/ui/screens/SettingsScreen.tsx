@@ -130,6 +130,14 @@ export function SettingsScreen() {
             <span />
           </label>
         </Row>
+        <Row label="배경 음악" hint="잔잔한 재즈 루프 (CC0, public/music/LICENSE.txt)">
+          <label className="switch">
+            <input type="checkbox" checked={s.music} onChange={(e) => s.update({ music: e.target.checked })} />
+            <span />
+          </label>
+          <input type="range" min={0} max={1} step={0.05} value={s.musicVolume} disabled={!s.music} onChange={(e) => s.update({ musicVolume: Number(e.target.value) })} aria-label="배경 음악 음량" className="volume" />
+          <span className="muted small">{Math.round(s.musicVolume * 100)}%</span>
+        </Row>
         <Row label="행동 음성" hint="콜·체크·폴드·레이즈·올인을 말로 외칩니다 (효과음이 켜져 있을 때)">
           <label className="switch">
             <input type="checkbox" checked={s.voice} disabled={!s.sound} onChange={(e) => s.update({ voice: e.target.checked })} />

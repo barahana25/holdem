@@ -45,6 +45,10 @@ export interface Settings {
   voiceName: string | null;
   /** 테이블 위 서랍(승률·코치·족보·채팅)의 열림 상태 (D-054). AI 판단 근거는 showAiDebug가 맡는다 */
   drawers: Record<DrawerId, boolean>;
+  /** 배경 음악 (D-054, 기본 꺼짐) */
+  music: boolean;
+  /** 배경 음악 음량 0~1 */
+  musicVolume: number;
 }
 
 /** 테이블 가장자리 아이콘으로 여닫는 서랍 */
@@ -69,6 +73,8 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceLang: 'en',
   voiceName: null,
   drawers: { equity: true, coach: true, ranks: false, chat: false },
+  music: false,
+  musicVolume: 0.4,
 };
 
 interface SettingsStore extends Settings {

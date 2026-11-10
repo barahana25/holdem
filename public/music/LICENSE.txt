@@ -1,0 +1,11 @@
+배경 음악 (D-054)
+
+coffee-house-bump.ogg
+- 원제: "Coffee House Bump" (little_cafe.wav)
+- 작곡: OatCog
+- 출처: https://opengameart.org/content/coffee-house-bump (OpenGameArt.org, 2021-07-24)
+- 라이선스: CC0 1.0 Universal (공개 도메인 기부) — https://creativecommons.org/publicdomain/zero/1.0/
+- 변환: 원본 WAV(27.5MB, 44.1kHz 스테레오, 2분 36초)를 ffmpeg로 loudnorm(-18 LUFS) 적용 후 Ogg Vorbis q2로 변환 (약 2.1MB)
+- 앱에서: 설정 "배경 음악"(기본 꺼짐)을 켜면 반복 재생, 음량 조절 가능
+
+CC0라 출처 표기 의무는 없지만 감사의 뜻으로 적어 둡니다.

@@ -549,6 +549,18 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .table-toast.level { top: 300px; color: #fff; letter-spacing: 0.04em; font-size: 18px; padding: 8px 26px; }
 .table-toast .toast-sub { font-size: 15px; color: var(--gold); letter-spacing: 0; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
+/* ── 스플래시·화면 전환 (D-054) ── */
+.splash {
+  position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center;
+  background: radial-gradient(ellipse 70% 45% at 50% 30%, rgba(232,195,106,0.12), transparent 60%), radial-gradient(ellipse 120% 90% at 50% 60%, #10201a 0%, #0b1410 50%, #070c09 100%);
+}
+.splash-inner { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.splash-inner .logo-mark { filter: drop-shadow(0 10px 24px rgba(0,0,0,0.6)); }
+.splash-title { font-family: var(--num-font); font-size: 30px; letter-spacing: 0.04em; background: linear-gradient(180deg, #fff1c4, var(--gold) 70%, #b8892a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.screen { min-width: 0; }
+input[type='range'].volume { width: 140px; accent-color: var(--gold); }
+input[type='range'].volume:disabled { opacity: 0.4; }
+
 /* ── 7단계: 반응형 ── */
 @media (pointer: coarse) {
   kbd { display: none; }
