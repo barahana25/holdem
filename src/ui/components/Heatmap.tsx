@@ -45,6 +45,14 @@ function fmt(v: number | null, m: HeatMetric): string {
   return (v * 100).toFixed(0);
 }
 
+/** 칸 하나의 설명 (툴팁과 위쪽 안내 줄이 같이 쓴다) */
+function detailText(c: HeatCell): string {
+  const base = `${c.key} · ${c.count}회 받음 · 받을 확률 ${pct(c.expectedFreq, 2)}`;
+  if (c.count === 0) return base;
+  const d = Math.round(c.avgDelta!);
+  return `${base} · 이론 승률 ${pct(c.theoreticalEquity ?? 0)} · 실제 승률 ${pct(c.actualWinRate ?? 0)} · 평균 손익 ${d >= 0 ? '+' : '−'}${won(Math.abs(d))}`;
+}
+
 export function Heatmap({ grid, metric }: { grid: HeatCell[][]; metric: HeatMetric }) {
   const [hover, setHover] = useState<HeatCell | null>(null);
   const cells = grid.flat();
@@ -63,6 +71,8 @@ export function Heatmap({ grid, metric }: { grid: HeatCell[][]; metric: HeatMetr
 
   return (
     <div className="heatmap-wrap">
+      {/* 격자가 길어 아래에 두면 위쪽 칸을 볼 때 화면 밖에 있다 → 격자 위에 둔다 */}
+      <div className="heat-detail">{hover ? detailText(hover) : <span className="muted">칸에 마우스를 올리면 자세히 보입니다 · 위 삼각형 수티드(s), 아래 삼각형 오프수트(o), 대각선 페어</span>}</div>
       <div className="heatmap" role="grid" aria-label="169 시작핸드 히트맵">
         {cells.map((c) => {
           const v = value(c, metric);
@@ -76,28 +86,13 @@ export function Heatmap({ grid, metric }: { grid: HeatCell[][]; metric: HeatMetr
               style={{ background: bg, color: light ? '#0b1a2c' : undefined }}
               onMouseEnter={() => setHover(c)}
               onMouseLeave={() => setHover(null)}
-              title={`${c.key} · ${c.count}회`}
+              title={detailText(c)}
             >
               <span className="hkey">{c.key}</span>
               <span className="hval">{fmt(v, metric)}</span>
             </div>
           );
         })}
-      </div>
-      <div className="heat-detail">
-        {hover ? (
-          <>
-            <b>{hover.key}</b> · {hover.count}회 (기대 {pct(hover.expectedFreq, 2)})
-            {hover.count > 0 && (
-              <>
-                {' '}· 이론 {pct(hover.theoreticalEquity ?? 0)} · 실제 {pct(hover.actualWinRate ?? 0)} · 평균 {hover.avgDelta! >= 0 ? '+' : '−'}
-                {won(Math.abs(Math.round(hover.avgDelta!)))}
-              </>
-            )}
-          </>
-        ) : (
-          <span className="muted">칸에 마우스를 올리면 자세히 보입니다 · 위 삼각형 수티드(s), 아래 삼각형 오프수트(o), 대각선 페어</span>
-        )}
       </div>
       <div className="heat-legend">
         {diverging ? (
