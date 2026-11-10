@@ -25,8 +25,8 @@ export function cardPose(loc: CardLoc): Pose {
       return { x: DECK_POS.x, y: DECK_POS.y, rotate: -6, scale: 1 };
     case 'hole':
       return loc.seat === 0
-        ? { x: 466 + loc.index * 70, y: 452, rotate: loc.index === 0 ? -5 : 5, scale: HERO_CARD_SCALE }
-        : { x: 474 + loc.index * 52, y: 132, rotate: loc.index === 0 ? 4 : -4, scale: 1 };
+        ? { x: 466 + loc.index * 70, y: 446, rotate: loc.index === 0 ? -5 : 5, scale: HERO_CARD_SCALE }
+        : { x: 474 + loc.index * 52, y: 150, rotate: loc.index === 0 ? 4 : -4, scale: 1 };
     case 'board':
       return { x: 500 + (loc.index - 2) * 80, y: 290, rotate: 0, scale: 1 };
     case 'burn':
@@ -43,13 +43,14 @@ export const CHIP_POS: Record<ChipLoc, { x: number; y: number }> = {
   seat0: { x: 500, y: 600 },
   seat1: { x: 500, y: 38 },
   bet0: { x: 650, y: 398 },
-  bet1: { x: 650, y: 184 },
-  pot: { x: 500, y: 212 },
+  bet1: { x: 650, y: 188 },
+  pot: { x: 500, y: 216 },
 };
 
+/** 좌석 블록(아바타 + 명판)의 중심 (D-054: 세로 배치라 1대1 상대 카드를 조금 내렸다) */
 export const SEAT_PANEL = {
-  0: { x: 500, y: 590 },
-  1: { x: 500, y: 44 },
+  0: { x: 500, y: 580 },
+  1: { x: 500, y: 46 },
 } as const satisfies Record<Seat, { x: number; y: number }>;
 
 export const DEALER_BUTTON = {

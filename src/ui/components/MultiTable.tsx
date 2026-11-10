@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { describeScore, handName } from '../../engine/evaluator';
 import { HIDDEN_CARD } from '../../online/protocol';
 import { useSettings } from '../../store/settingsStore';
@@ -10,6 +10,7 @@ import { buttonPos, M_DECK, M_POT, multiCardPose, multiChipPos, seatPos } from '
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChipStack } from './ChipStack';
 import { CardBack, CardFace } from './PlayingCard';
+import { SeatAvatar, SeatPlate, type SeatRing, useTimeLeft } from './Seat';
 import { Deck, Felt, Stage } from './Table';
 
 // 다인원 테이블 (D-037). 상태(MVisualState)만 받아 그린다 — 온라인 게임과 리플레이가 같이 쓴다.
@@ -55,20 +56,11 @@ function MChips({ chips, n, offset, speed, hero }: { chips: MVChips; n: number; 
   );
 }
 
-/** 남은 시간 막대 (서버 마감 시각 기준) */
-function TurnClock({ deadline, total }: { deadline: number; total: number }) {
-  const [left, setLeft] = useState(deadline - Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setLeft(deadline - Date.now()), 250);
-    return () => clearInterval(t);
-  }, [deadline]);
-  const sec = Math.max(0, Math.ceil(left / 1000));
-  return (
-    <div className={`turn-clock${sec <= 10 ? ' low' : ''}`}>
-      <i style={{ width: `${Math.max(0, Math.min(1, left / total)) * 100}%` }} />
-      <span>{sec}</span>
-    </div>
-  );
+/** 차례 시간 고리 (서버 마감 시각 기준). 제한 시간이 없는 방이면 고리 없이 "내 차례" 표시만 */
+function useTurnRing({ deadline, total }: { deadline: number | null; total: number }): SeatRing {
+  const left = useTimeLeft(deadline);
+  if (!deadline) return { kind: 'turn' };
+  return { kind: 'timer', fraction: Math.max(0, Math.min(1, left / total)), sec: Math.max(0, Math.ceil(left / 1000)) };
 }
 
 function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble }: { v: MVisualState; seat: number; name: string; turn: boolean; deadline: number | null; turnMs: number; hero: number | null; reaction?: { emoji: string; id: number }; bubble?: { text: string; id: number } }) {
@@ -79,6 +71,7 @@ function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble
   const board = v.cards.filter((c) => c.loc.at === 'board' && c.faceUp).map((c) => c.card);
   const score = v.shownScores[seat];
   const label = score != null ? describeScore(score) : seat === hero && hole.length === 2 ? currentHandLabel(hole, board)?.name : null;
+  const ring = useTurnRing({ deadline: turn ? deadline : null, total: turnMs });
   const cls = [
     'mseat',
     seat === hero ? 'me' : '',
@@ -91,7 +84,8 @@ function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble
   ].join(' ');
   return (
     <div className={cls} style={{ left: p.x, top: p.y }}>
-      <div className="mseat-name">{seat === hero ? `${name} (나)` : name}</div>
+      <SeatAvatar name={name} me={seat === hero} ring={turn ? ring : null} />
+      <SeatPlate name={seat === hero ? `${name} (나)` : name} stack={v.stacks[seat] ?? 0} bb={v.bb} me={seat === hero} hand={label ? (score != null ? <b>{label}</b> : label) : undefined} />
       <div className="seat-float">
         <AnimatePresence>
           {bubble && (
@@ -113,11 +107,6 @@ function SeatBox({ v, seat, name, turn, deadline, turnMs, hero, reaction, bubble
           )}
         </AnimatePresence>
       </div>
-      <div className="mseat-stack">
-        <AnimatedNumber value={v.stacks[seat] ?? 0} />
-      </div>
-      {label && <div className="mseat-hand">{label}</div>}
-      {turn && deadline && <TurnClock deadline={deadline} total={turnMs} />}
       <AnimatePresence>
         {badge && (
           <motion.div key={badge.text} className={`mbadge ${seat === 0 ? 'below' : p.x > 700 ? 'left' : 'right'} badge-${badge.kind === 'out' ? 'fold' : badge.kind}`} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>

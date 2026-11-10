@@ -9,6 +9,7 @@ import { CARD, CHIP_POS, cardPose, DEALER_BUTTON, DECK_POS, SEAT_PANEL, STAGE } 
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChipStack } from './ChipStack';
 import { CardBack, CardFace } from './PlayingCard';
+import { SeatAvatar, SeatPlate, type SeatRing } from './Seat';
 
 /** fit일 때 테이블이 이보다 낮아지지는 않는다 (아주 낮은 창에서는 차라리 스크롤) */
 const FIT_MIN_H = 300;
@@ -214,25 +215,20 @@ function SeatPanel({ seat, v, thinking, turn = false, name }: { seat: Seat; v: V
   const label = hole.length === 2 ? currentHandLabel(hole, board) : null;
   const sdScore = v.showdown?.scores[seat];
   const isWinner = v.result && (v.result.winner === seat || v.result.winner === 'split');
+  const folded = !!v.result && v.result.endedBy === 'fold' && v.result.winner !== seat;
+  // 1대1 상대는 봇 — 아바타는 로봇, 사람(리플레이의 온라인 상대)은 이름 해시
+  const shownName = seat === 0 ? '플레이어' : (name ?? '🤖 컴퓨터');
+  const ring: SeatRing = thinking ? { kind: 'thinking' } : turn ? { kind: 'turn' } : null;
   return (
-    <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}${turn ? ' turn' : ''}`} style={{ left: pos.x, top: pos.y }}>
-      <div className="avatar">
-        {seat === 0 ? '나' : name ? name.slice(0, 2) : 'AI'}
-        {thinking && <span className="think-ring" />}
-      </div>
-      <div className="seat-info">
-        <div className="seat-name">{seat === 0 ? '플레이어' : name ?? '컴퓨터'}</div>
-        <div className="seat-stack">
-          <AnimatedNumber value={v.stacks[seat]} />
-        </div>
-        {sdScore !== undefined ? (
-          <div className="seat-hand strong">{describeScore(sdScore)}</div>
-        ) : label ? (
-          <div className="seat-hand" title={label.detail}>
-            {label.name} <span className="muted">· {label.detail}</span>
-          </div>
-        ) : null}
-      </div>
+    <div className={`seat seat-${seat}${thinking ? ' thinking' : ''}${isWinner ? ' winner' : ''}${turn ? ' turn' : ''}${folded ? ' folded' : ''}`} style={{ left: pos.x, top: pos.y }}>
+      <SeatAvatar name={shownName} me={seat === 0} ring={ring} />
+      <SeatPlate
+        name={shownName.replace(/^🤖 /, '')}
+        stack={v.stacks[seat]}
+        bb={v.bb}
+        me={seat === 0}
+        hand={sdScore !== undefined ? <b>{describeScore(sdScore)}</b> : label ? <span title={label.detail}>{label.name}</span> : undefined}
+      />
       <AnimatePresence>
         {badge && (
           <motion.div

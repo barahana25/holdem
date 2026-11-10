@@ -32,7 +32,7 @@ export function multiCardPose(loc: MCardLoc, n: number, hero: number | null = 0)
       return { x: M_DECK.x, y: M_DECK.y, rotate: -6, scale: 0.9 };
     case 'hole': {
       if (loc.seat === 0 && hero === 0) return { x: 470 + loc.index * 64, y: 470, rotate: loc.index === 0 ? -5 : 5, scale: HERO_CARD_SCALE * 0.95 };
-      const p = inward(loc.seat, n, 0.3);
+      const p = inward(loc.seat, n, 0.33);
       return { x: p.x + (loc.index - 0.5) * 30, y: p.y, rotate: loc.index === 0 ? -6 : 6, scale: 0.62 };
     }
     case 'board':
@@ -52,7 +52,7 @@ export function multiChipPos(loc: MChipLoc, n: number, hero: number | null = 0):
   const seat = Number(s);
   if (kind === 'seat') return seatPos(seat, n);
   if (seat === 0 && hero === 0) return { x: 612, y: 418 };
-  return inward(seat, n, 0.52);
+  return inward(seat, n, 0.56);
 }
 
 /** 딜러 버튼: 좌석에서 안쪽으로, 옆으로 조금 비켜서 */

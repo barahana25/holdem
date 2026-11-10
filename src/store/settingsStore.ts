@@ -43,7 +43,12 @@ export interface Settings {
   voiceLang: VoiceLang;
   /** 고른 목소리 이름 (null = 그 언어의 가장 좋은 목소리) */
   voiceName: string | null;
+  /** 테이블 위 서랍(승률·코치·족보·채팅)의 열림 상태 (D-054). AI 판단 근거는 showAiDebug가 맡는다 */
+  drawers: Record<DrawerId, boolean>;
 }
+
+/** 테이블 가장자리 아이콘으로 여닫는 서랍 */
+export type DrawerId = 'equity' | 'coach' | 'ranks' | 'chat';
 
 export const DEFAULT_SETTINGS: Settings = {
   difficulty: 'normal',
@@ -63,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceKind: 'joe',
   voiceLang: 'en',
   voiceName: null,
+  drawers: { equity: true, coach: true, ranks: false, chat: false },
 };
 
 interface SettingsStore extends Settings {

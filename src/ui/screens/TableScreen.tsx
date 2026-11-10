@@ -5,22 +5,13 @@ import { useGame } from '../../store/gameStore';
 import { ActionBar } from '../components/ActionBar';
 import { AIDebugPanel } from '../components/AIDebugPanel';
 import { CoachPanel } from '../components/CoachPanel';
+import { type DrawerItem, TableDrawers } from '../components/Drawers';
 import { EquityPanel } from '../components/EquityPanel';
 import { HandRankChart } from '../components/HandRankChart';
 import { Table } from '../components/Table';
 import { currentHandLabel, won } from '../format';
 import { unlockAudio } from '../sound/player';
 import { useEffect, useMemo } from 'react';
-
-function DebugToggle() {
-  const show = useSettings((s) => s.showAiDebug);
-  const update = useSettings((s) => s.update);
-  return (
-    <button className={`chip-btn${show ? ' on' : ''}`} onClick={() => update({ showAiDebug: !show })} title="AI가 결정을 내린 근거와 AI 패 보기">
-      AI 판단 근거 {show ? '켜짐' : '꺼짐'}
-    </button>
-  );
-}
 
 function MatchInfo() {
   const match = useGame((s) => s.match);
@@ -30,8 +21,6 @@ function MatchInfo() {
     return (
       <div className="match-info">
         <span className="muted">1대1 텍사스 홀덤 · 시작 칩 50,000 · 난이도 {DIFFICULTY[difficulty].label}</span>
-        <span className="spacer" />
-        <DebugToggle />
       </div>
     );
   const per = match.config.handsPerLevel;
@@ -48,8 +37,6 @@ function MatchInfo() {
           {left}핸드 후 {won(next.sb)}/{won(next.bb)}
         </span>
       )}
-      <span className="spacer" />
-      <DebugToggle />
     </div>
   );
 }
@@ -76,6 +63,23 @@ function MatchOverOverlay() {
   );
 }
 
+/** 테이블 위 서랍 (D-054): 승률·코치·AI 판단 근거·족보표. 열림 상태는 설정에 남는다 */
+function TableSideDrawers({ myHand }: { myHand: string | null }) {
+  const showEquity = useSettings((s) => s.showEquity);
+  const showCoach = useSettings((s) => s.showCoach);
+  const showAiDebug = useSettings((s) => s.showAiDebug);
+  const drawers = useSettings((s) => s.drawers);
+  const update = useSettings((s) => s.update);
+  const setDrawer = (id: keyof typeof drawers, open: boolean) => update({ drawers: { ...drawers, [id]: open } });
+  const items: DrawerItem[] = [
+    ...(showEquity ? [{ id: 'equity', icon: '📈', label: '승률', open: drawers.equity, onToggle: (o: boolean) => setDrawer('equity', o), render: () => <EquityPanel /> }] : []),
+    ...(showCoach ? [{ id: 'coach', icon: '🧠', label: '코치', open: drawers.coach, onToggle: (o: boolean) => setDrawer('coach', o), render: () => <CoachPanel /> }] : []),
+    { id: 'aiDebug', icon: '🤖', label: 'AI 근거', open: showAiDebug, onToggle: (o: boolean) => update({ showAiDebug: o }), render: () => <AIDebugPanel /> },
+    { id: 'ranks', icon: '🃏', label: '족보', open: drawers.ranks, onToggle: (o: boolean) => setDrawer('ranks', o), render: () => <HandRankChart current={myHand} /> },
+  ];
+  return <TableDrawers items={items} />;
+}
+
 export function TableScreen({ active }: { active: boolean }) {
   const visual = useGame((s) => s.visual);
   const myHand = useMemo(() => {
@@ -85,7 +89,6 @@ export function TableScreen({ active }: { active: boolean }) {
   const thinking = useGame((s) => s.thinking);
   const phase = useGame((s) => s.phase);
   const sound = useSettings((s) => s.sound);
-  const showEquity = useSettings((s) => s.showEquity);
   const showAiDebug = useSettings((s) => s.showAiDebug);
   // 브라우저는 사용자 입력 전엔 소리를 막는다. 첫 클릭·키 입력에서 AudioContext를 열어 둔다
   useEffect(() => {
@@ -104,16 +107,11 @@ export function TableScreen({ active }: { active: boolean }) {
         <MatchInfo />
         <div className="table-wrap">
           <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} revealSeat={showAiDebug ? 1 : null} fit />
+          <TableSideDrawers myHand={myHand} />
           <MatchOverOverlay />
         </div>
         <ActionBar active={active} />
       </div>
-      <aside className="side-col">
-        {showEquity && <EquityPanel />}
-        <CoachPanel />
-        <AIDebugPanel />
-        <HandRankChart current={myHand} />
-      </aside>
     </div>
   );
 }

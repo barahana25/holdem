@@ -4,10 +4,12 @@ import { BB_CHOICES, BLIND_HANDS_CHOICES, type BotDifficulty, DEFAULT_ROOM_SETTI
 import { useAccount } from '../../store/accountStore';
 import { useOnlineEquity } from '../../store/equityStore';
 import { type PreAction, useOnline } from '../../store/onlineStore';
+import { type DrawerId, useSettings } from '../../store/settingsStore';
 import { AccountBox } from '../components/AccountBox';
 import { BetControls } from '../components/BetControls';
 import { ChatPanel } from '../components/ChatPanel';
 import { CoachFeedback } from '../components/CoachPanel';
+import { type DrawerItem, TableDrawers } from '../components/Drawers';
 import { EquityPanel } from '../components/EquityPanel';
 import { HandRankChart } from '../components/HandRankChart';
 import { MultiTable } from '../components/MultiTable';
@@ -403,7 +405,6 @@ function DonateBox({ v, names }: { v: MVisualState; names: string[] }) {
 function Game({ active }: { active: boolean }) {
   const s = useOnline();
   const v = s.visual;
-  const settings = s.matchSettings ?? DEFAULT_ROOM_SETTINGS;
   const view = s.view;
   const legal = s.phase === 'human' && view?.legal ? view.legal : null;
   const situation = useMemo(
@@ -454,6 +455,7 @@ function Game({ active }: { active: boolean }) {
         </div>
         <div className="table-wrap">
           <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline || null} turnMs={s.turn?.ms ?? 30_000} hero={s.spectator ? null : 0} reactions={s.reactions} bubbles={s.bubbles} fit />
+          <OnlineDrawers v={v} myHand={myHand} />
           {s.phase === 'matchOver' && v.matchWinner !== null && (
             <div className="overlay">
               <div className={`overlay-card ${v.matchWinner === 0 && !s.spectator ? 'win' : 'lose'}`}>
@@ -487,14 +489,28 @@ function Game({ active }: { active: boolean }) {
         )}
         {s.error && <p className="neg small">{s.error}</p>}
       </div>
-      <aside className="side-col">
-        {settings.showEquity && !s.spectator && <EquityPanel store={useOnlineEquity} />}
-        {settings.showCoach && !s.spectator && <CoachFeedback handNo={v.handNo} resting={s.phase === 'handOver' || s.phase === 'matchOver'} idle={v.handNo === 0} />}
-        <ChatPanel />
-        <HandRankChart current={myHand} />
-      </aside>
     </div>
   );
+}
+
+/** 온라인 게임의 테이블 위 서랍 (D-054): 승률·코치(방 설정이 켜져 있고 관전이 아닐 때)·채팅(새 글이면 점)·족보표 */
+function OnlineDrawers({ v, myHand }: { v: MVisualState; myHand: string | null }) {
+  const spectator = useOnline((s) => s.spectator);
+  const phase = useOnline((s) => s.phase);
+  const chatCount = useOnline((s) => s.chat.length);
+  const settings = useOnline((s) => s.matchSettings) ?? DEFAULT_ROOM_SETTINGS;
+  const drawers = useSettings((s) => s.drawers);
+  const update = useSettings((s) => s.update);
+  const setDrawer = (id: DrawerId, open: boolean) => update({ drawers: { ...drawers, [id]: open } });
+  const items: DrawerItem[] = [
+    ...(settings.showEquity && !spectator ? [{ id: 'equity', icon: '📈', label: '승률', open: drawers.equity, onToggle: (o: boolean) => setDrawer('equity', o), render: () => <EquityPanel store={useOnlineEquity} /> }] : []),
+    ...(settings.showCoach && !spectator
+      ? [{ id: 'coach', icon: '🧠', label: '코치', open: drawers.coach, onToggle: (o: boolean) => setDrawer('coach', o), render: () => <CoachFeedback handNo={v.handNo} resting={phase === 'handOver' || phase === 'matchOver'} idle={v.handNo === 0} /> }]
+      : []),
+    { id: 'chat', icon: '💬', label: '채팅', open: drawers.chat, count: chatCount, onToggle: (o: boolean) => setDrawer('chat', o), render: () => <ChatPanel /> },
+    { id: 'ranks', icon: '🃏', label: '족보', open: drawers.ranks, onToggle: (o: boolean) => setDrawer('ranks', o), render: () => <HandRankChart current={myHand} /> },
+  ];
+  return <TableDrawers items={items} />;
 }
 
 export function OnlineScreen({ active }: { active: boolean }) {
