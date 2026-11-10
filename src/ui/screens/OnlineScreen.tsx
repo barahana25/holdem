@@ -5,7 +5,9 @@ import { useAccount } from '../../store/accountStore';
 import { useOnlineEquity } from '../../store/equityStore';
 import { type PreAction, useOnline } from '../../store/onlineStore';
 import { type DrawerId, useSettings } from '../../store/settingsStore';
+import { useNav } from '../../store/navStore';
 import { AccountBox } from '../components/AccountBox';
+import { Avatar, isBotName } from '../components/Avatar';
 import { BetControls } from '../components/BetControls';
 import { ChatPanel } from '../components/ChatPanel';
 import { CoachFeedback } from '../components/CoachPanel';
@@ -88,43 +90,64 @@ function settingsBrief(s: RoomSettings): string {
 
 const STATUS_TEXT = { waiting: '대기 중', playing: '게임 중', ended: '대기 중' } as const;
 
-/** 방 목록의 한 줄. 잠긴 방은 누르면 비밀번호 칸이 열린다 */
-function RoomRow({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | null) => void }) {
+/** 방 카드의 참가자 줄 (D-054): 방장 아바타 + 나머지 사람 수만큼 채워진 자리 + 빈자리 (이름은 방장만 안다) */
+function SeatDots({ host, players, max }: { host: string; players: number; max: number }) {
+  const shown = Math.min(max, 10);
+  return (
+    <div className="seat-dots" aria-label={`${players}명 / ${max}명`}>
+      <span className="seat-dot host" title={`👑 ${host}`}>
+        <Avatar name={host} bot={isBotName(host)} size={24} />
+      </span>
+      {Array.from({ length: Math.max(0, shown - 1) }, (_, i) => (
+        <span key={i} className={`seat-dot${i < players - 1 ? ' taken' : ''}`} />
+      ))}
+    </div>
+  );
+}
+
+/** 방 카드 (D-054). 잠긴 방은 참가를 누르면 비밀번호 칸이 열린다 */
+function RoomCard({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | null) => void }) {
   const [askPw, setAskPw] = useState(false);
   const [pw, setPw] = useState('');
   const full = r.players >= r.max;
   return (
-    <div className={`room-row${full ? ' full' : ''}`}>
-      <div className="room-main">
+    <div className={`room-card${full ? ' full' : ''}${r.status === 'playing' ? ' playing' : ''}`}>
+      <div className="room-card-head">
         <div className="room-title">
           {r.locked && <span title="비밀번호 방">🔒 </span>}
           {r.title}
         </div>
-        <div className="muted small">
-          👑 {r.host} · {settingsBrief(r.settings)} {r.settings.showEquity ? '📈' : ''}
-          {r.settings.showCoach ? '🧠' : ''}
-        </div>
+        <span className={`room-status ${r.status === 'playing' ? 'playing' : ''}`}>{r.status === 'playing' ? '🎲 ' : '⏳ '}{STATUS_TEXT[r.status]}</span>
       </div>
-      <span className={`room-status ${r.status === 'playing' ? 'playing' : ''}`}>{STATUS_TEXT[r.status]}</span>
-      <span className="room-count">
-        {r.players}/{r.max}
-      </span>
-      {askPw ? (
-        <form
-          className="pw-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (pw.length === 4) onJoin(pw);
-          }}
-        >
-          <input autoFocus className="pw-input" inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="0000" value={pw} onChange={(e) => setPw(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="비밀번호 4자리" />
-          <button className="btn small-btn" disabled={pw.length !== 4}>입장</button>
-        </form>
-      ) : (
-        <button className="btn small-btn" disabled={full} onClick={() => (r.locked ? setAskPw(true) : onJoin(null))} title={r.status === 'playing' ? '대기방에서 기다리다 다음 게임부터 참가합니다' : undefined}>
-          {full ? '꽉 참' : r.status === 'playing' ? '대기 참가' : '참가'}
-        </button>
-      )}
+      <SeatDots host={r.host} players={r.players} max={r.max} />
+      <div className="room-badges">
+        <span className="rbadge">💰 {won(r.settings.startingStack)}</span>
+        <span className="rbadge">블라인드 {won(r.settings.startingBB / 2)}/{won(r.settings.startingBB)}</span>
+        <span className="rbadge">{r.settings.turnSeconds === null ? '⏱ 무제한' : `⏱ ${r.settings.turnSeconds}초`}</span>
+        {r.settings.showEquity && <span className="rbadge">📈</span>}
+        {r.settings.showCoach && <span className="rbadge">🧠</span>}
+      </div>
+      <div className="room-card-foot">
+        <span className="room-count">
+          👑 {r.host} · {r.players}/{r.max}
+        </span>
+        {askPw ? (
+          <form
+            className="pw-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (pw.length === 4) onJoin(pw);
+            }}
+          >
+            <input autoFocus className="pw-input" inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="0000" value={pw} onChange={(e) => setPw(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="비밀번호 4자리" />
+            <button className="btn small-btn primary" disabled={pw.length !== 4}>입장</button>
+          </form>
+        ) : (
+          <button className="btn small-btn primary" disabled={full} onClick={() => (r.locked ? setAskPw(true) : onJoin(null))} title={r.status === 'playing' ? '대기방에서 기다리다 다음 게임부터 참가합니다' : undefined}>
+            {full ? '꽉 참' : r.status === 'playing' ? '대기 참가' : '참가'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -132,6 +155,7 @@ function RoomRow({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | nu
 function Lobby() {
   const s = useOnline();
   const account = useAccount((a) => a.user);
+  const setTab = useNav((n) => n.setTab);
   const [typedName, setName] = useState(loadName);
   // 로그인했으면 계정 이름으로 참가한다 (서버도 계정 이름을 쓴다)
   const name = account?.name ?? typedName;
@@ -140,6 +164,8 @@ function Lobby() {
   const [pw, setPw] = useState('');
   const [settings, setSettings] = useState<RoomSettings>(DEFAULT_ROOM_SETTINGS);
   const [err, setErr] = useState<string | null>(null);
+  // 방 만들기 폼은 접혀 있다가 큰 버튼으로 연다 (D-054)
+  const [creating, setCreating] = useState(false);
 
   // 로비를 열면 서버에 연결해 공개 방 목록을 받는다
   useEffect(() => {
@@ -156,37 +182,90 @@ function Lobby() {
     }
   };
   const pwOk = !usePw || /^\d{4}$/.test(pw);
+  const defaultTitle = `${name.trim() || '손님'}의 방`;
   const create = () => {
     remember();
-    s.create(name, settings, title.trim() || `${name.trim() || '손님'}의 방`, usePw ? pw : null);
+    s.create(name, settings, title.trim() || defaultTitle, usePw ? pw : null);
   };
   const join = (roomId: string, password: string | null) => {
     remember();
     s.join(roomId, name, password);
   };
+  /** 빠른 참가 (D-054): 사람이 기다리는 공개 방(잠기지 않고 자리가 있는) 중 사람이 많은 곳으로, 없으면 기본 설정으로 방을 만든다 — 기존 join/create 메시지만 쓴다 */
+  const quickJoin = () => {
+    remember();
+    const open = s.rooms.filter((r) => r.status !== 'playing' && !r.locked && r.players < r.max && r.players >= 1).sort((a, b) => b.players - a.players);
+    if (open[0]) s.join(open[0].id, name, null);
+    else s.create(name, DEFAULT_ROOM_SETTINGS, defaultTitle, null);
+  };
   const error = err ?? s.error;
+  const online = s.conn === 'open';
+  const waitingRooms = s.rooms.filter((r) => r.status !== 'playing' && !r.locked && r.players < r.max).length;
 
   return (
     <div className="lobby-grid wide">
       <section className="panel">
         <AccountBox />
       </section>
-      <section className="panel">
-        <header className="panel-head">
-          <h2>온라인 테이블</h2>
-          <span className="tag">2~{MAX_PLAYERS}명</span>
-        </header>
-        {account ? (
-          <p className="small">
-            👤 <b>{account.name}</b> (으)로 참가합니다
-          </p>
-        ) : (
-          <label className="field">
-            <span>이름</span>
-            <input value={typedName} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="닉네임 (손님)" />
-          </label>
-        )}
+      <section className="panel lobby-hero">
+        <div className="lobby-name">
+          {account ? (
+            <span className="small">
+              👤 <b>{account.name}</b> (으)로 참가합니다
+            </span>
+          ) : (
+            <label className="field">
+              <span>이름</span>
+              <input value={typedName} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="닉네임 (손님)" />
+            </label>
+          )}
+          <span className="tag">2~{MAX_PLAYERS}명 · 토너먼트</span>
+        </div>
+        <div className="hero-buttons">
+          <button className="hero-btn quick" disabled={!online} onClick={quickJoin} title="사람이 기다리는 공개 방에 바로 들어갑니다. 없으면 기본 설정으로 방을 만듭니다">
+            <span className="hero-icon" aria-hidden>⚡</span>
+            <span className="hero-title">빠른 참가</span>
+            <span className="hero-sub">{online ? (waitingRooms ? `기다리는 방 ${waitingRooms}개` : '방이 없으면 새로 만듭니다') : '연결 중…'}</span>
+          </button>
+          <button className={`hero-btn create hero-create${creating ? ' on' : ''}`} disabled={!online} onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
+            <span className="hero-icon" aria-hidden>➕</span>
+            <span className="hero-title">방 만들기</span>
+            <span className="hero-sub">칩·블라인드·인원을 정해서</span>
+          </button>
+          <button className="hero-btn practice" onClick={() => setTab('table')}>
+            <span className="hero-icon" aria-hidden>🤖</span>
+            <span className="hero-title">AI와 연습</span>
+            <span className="hero-sub">1대1 컴퓨터 대전</span>
+          </button>
+        </div>
+        {error && <p className="neg small">{error}</p>}
       </section>
+
+      {creating && (
+        <section className="panel create-form">
+          <header className="panel-head">
+            <h2>방 만들기</h2>
+            <button className="chip-btn" onClick={() => setCreating(false)}>닫기</button>
+          </header>
+          <label className="field">
+            <span>제목</span>
+            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={24} placeholder={defaultTitle} />
+          </label>
+          <div className="field">
+            <label className="check">
+              <input type="checkbox" checked={usePw} onChange={(e) => setUsePw(e.target.checked)} /> 🔒 비밀번호
+            </label>
+            {usePw && (
+              <input className="pw-input" inputMode="numeric" maxLength={4} placeholder="숫자 4자리" value={pw} onChange={(e) => setPw(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="비밀번호 4자리" />
+            )}
+          </div>
+          <SettingsToggles value={settings} onChange={setSettings} />
+          <button className="btn primary create-submit" disabled={s.conn !== 'open' || !pwOk} onClick={create}>
+            방 만들기
+          </button>
+          {!pwOk && <span className="muted small"> 비밀번호는 숫자 4자리</span>}
+        </section>
+      )}
 
       <section className="panel">
         <header className="panel-head">
@@ -198,37 +277,53 @@ function Lobby() {
             다시 연결
           </button>
         )}
-        {s.conn === 'open' && s.rooms.length === 0 && <p className="muted">아직 열린 방이 없습니다. 아래에서 방을 만들어 보세요.</p>}
-        <div className="room-list">
+        {s.conn === 'open' && s.rooms.length === 0 && <p className="muted">아직 열린 방이 없습니다. 빠른 참가나 방 만들기를 눌러 보세요.</p>}
+        <div className="room-list cards">
           {s.rooms.map((r) => (
-            <RoomRow key={r.id} r={r} onJoin={(p) => join(r.id, p)} />
+            <RoomCard key={r.id} r={r} onJoin={(p) => join(r.id, p)} />
           ))}
         </div>
-        {error && <p className="neg small">{error}</p>}
       </section>
+    </div>
+  );
+}
 
-      <section className="panel">
-        <header className="panel-head">
-          <h2>방 만들기</h2>
-        </header>
-        <label className="field">
-          <span>제목</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={24} placeholder={`${name.trim() || '손님'}의 방`} />
-        </label>
-        <div className="field">
-          <label className="check">
-            <input type="checkbox" checked={usePw} onChange={(e) => setUsePw(e.target.checked)} /> 🔒 비밀번호
-          </label>
-          {usePw && (
-            <input className="pw-input" inputMode="numeric" maxLength={4} placeholder="숫자 4자리" value={pw} onChange={(e) => setPw(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="비밀번호 4자리" />
-          )}
-        </div>
-        <SettingsToggles value={settings} onChange={setSettings} />
-        <button className="btn primary" disabled={s.conn !== 'open' || !pwOk} onClick={create}>
-          방 만들기
-        </button>
-        {!pwOk && <span className="muted small"> 비밀번호는 숫자 4자리</span>}
-      </section>
+/** 대기방 좌석 미리보기 (D-054): 최대 인원만큼 자리, 앉은 사람은 아바타·이름 */
+function SeatPreview({ room, isHost, onRemoveBot }: { room: NonNullable<ReturnType<typeof useOnline.getState>['room']>; isHost: boolean; onRemoveBot: (i: number) => void }) {
+  const playing = room.status === 'playing';
+  const slots = Math.max(room.settings.maxPlayers, room.players.length);
+  return (
+    <div className="seat-preview">
+      {Array.from({ length: slots }, (_, i) => {
+        const p = room.players[i];
+        if (p === undefined) {
+          return (
+            <div key={i} className="wseat empty">
+              <span className="wseat-avatar" />
+              <span className="wseat-name muted">빈자리</span>
+            </div>
+          );
+        }
+        const me = i === room.you;
+        return (
+          <div key={i} className={`wseat${me ? ' me' : ''}${room.connected[i] ? '' : ' offline'}${room.bots[i] ? ' bot' : ''}`}>
+            <span className="wseat-avatar">
+              <Avatar name={p} bot={!!room.bots[i]} size={44} />
+              {i === room.host && <span className="wseat-crown" title="방장">👑</span>}
+              {isHost && !playing && room.bots[i] && (
+                <button className="x-btn wseat-x" onClick={() => onRemoveBot(i)} title="AI 빼기" aria-label={`${p} 빼기`}>
+                  ✕
+                </button>
+              )}
+            </span>
+            <span className="wseat-name" title={p}>
+              {me ? `${p} (나)` : p}
+            </span>
+            {!room.connected[i] && <span className="wseat-tag" title="연결이 끊겨 돌아오기를 기다리는 중 (60초)">📶 재연결 대기</span>}
+            {playing && <span className="wseat-tag">{room.seated[i] ? '게임 중' : '대기'}</span>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -246,35 +341,22 @@ function WaitingRoom() {
   const [botLevel, setBotLevel] = useState<BotDifficulty>('normal');
   return (
     <div className="waiting-grid">
-      <section className="panel">
+      <section className="panel waiting-room">
         <header className="panel-head">
           <h2>
             {room.locked && '🔒 '}
             {room.title}
           </h2>
-          <button className="chip-btn" onClick={leave}>나가기</button>
+          <span className="head-tags">
+            <span className="tag">
+              {room.players.length} / {room.settings.maxPlayers}명
+            </span>
+            <button className="chip-btn" onClick={leave}>나가기</button>
+          </span>
         </header>
         {playing && <p className="notice">🎲 게임이 진행 중입니다. 이 방에서 기다리면 다음 게임부터 함께합니다.</p>}
         {room.status === 'ended' && <p className="muted small">게임이 끝났습니다. 방장이 다시 시작할 수 있습니다.</p>}
-        <div className="member-list">
-          {room.players.map((p, i) => (
-            <span key={i} className={`member${i === room.you ? ' me' : ''}${room.connected[i] ? '' : ' offline'}`}>
-              {i === room.you ? '🙋 ' : room.bots[i] ? '' : '👤 '}
-              {p}
-              {i === room.host && <span className="host">방장</span>}
-              {!room.connected[i] && <span className="host" title="연결이 끊겨 돌아오기를 기다리는 중 (60초)">📶 재연결 대기</span>}
-              {playing && <span className="host">{room.seated[i] ? '게임 중' : '대기'}</span>}
-              {isHost && !playing && room.bots[i] && (
-                <button className="x-btn" onClick={() => removeBot(i)} title="AI 빼기">
-                  ✕
-                </button>
-              )}
-            </span>
-          ))}
-          <span className="member muted">
-            {room.players.length} / {room.settings.maxPlayers}
-          </span>
-        </div>
+        <SeatPreview room={room} isHost={isHost} onRemoveBot={removeBot} />
         {isHost && !playing && room.players.length < room.settings.maxPlayers && (
           <div className="bot-row">
             <span className="small muted">빈자리에 AI</span>
@@ -290,7 +372,7 @@ function WaitingRoom() {
         )}
         <SettingsToggles value={room.settings} onChange={setSettings} disabled={!isHost || playing} minPlayers={room.players.length} />
         {isHost && !playing ? (
-          <button className="btn primary" disabled={room.players.length < 2} onClick={start}>
+          <button className="btn primary big start-btn" disabled={room.players.length < 2} onClick={start}>
             {room.status === 'ended' ? '다시 시작' : '게임 시작'} {room.players.length < 2 && '(2명 이상)'}
           </button>
         ) : (
