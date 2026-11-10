@@ -106,9 +106,11 @@ export function TableScreen({ active }: { active: boolean }) {
       <div className="table-col">
         <MatchInfo />
         <div className="table-wrap">
-          <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} revealSeat={showAiDebug ? 1 : null} fit />
+          <div className="stage-slot">
+            <Table visual={visual} thinking={thinking} turn={phase === 'human' ? 0 : phase === 'ai' ? 1 : null} revealSeat={showAiDebug ? 1 : null} fit />
+            <MatchOverOverlay />
+          </div>
           <TableSideDrawers myHand={myHand} />
-          <MatchOverOverlay />
         </div>
         <ActionBar active={active} />
       </div>

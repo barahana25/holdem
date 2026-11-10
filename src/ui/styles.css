@@ -61,6 +61,8 @@ kbd {
 .tabs button:hover { background: var(--panel-2); color: var(--text); }
 .tabs button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 -2px 0 var(--gold); }
 main { padding: 16px 20px 28px; max-width: 1480px; margin: 0 auto; }
+/* 게임 테이블이 보일 때는 큰 모니터의 가로 공간을 쓴다 (테이블 + 옆 서랍 열, D-055). 로비·코치·통계 등은 그대로 */
+main:has(> .screen:not([hidden]) .table-col) { max-width: 1880px; }
 
 /* ── 레이아웃 (D-054: 테이블 중심 — 보조 패널은 테이블 위 서랍) ── */
 .table-screen { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -70,8 +72,17 @@ main { padding: 16px 20px 28px; max-width: 1480px; margin: 0 auto; }
 .match-info b { color: var(--text); }
 .table-wrap { position: relative; }
 
-/* ── 서랍 (D-054) ── */
-.drawer-bar { position: absolute; top: 6px; right: 6px; z-index: 450; display: flex; gap: 4px; }
+/* ── 서랍 (D-054, D-055: 넓은 화면에서는 테이블 옆 열) ── */
+.stage-slot { position: relative; flex: 1 1 auto; min-width: 0; }
+@media (min-width: 1101px) {
+  .table-wrap { display: flex; align-items: stretch; gap: 14px; }
+}
+.drawer-col { position: relative; flex: none; width: 92px; }
+.drawer-col.open { width: 340px; }
+.drawer-inner { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; }
+.drawer-bar { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.drawer-col:not(.open) .drawer-bar { flex-direction: column; align-items: stretch; }
+.drawer-col:not(.open) .drawer-btn { justify-content: flex-start; }
 .drawer-btn {
   position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px; cursor: pointer;
   background: rgba(8,12,10,0.72); border: 1px solid rgba(255,255,255,0.14); color: var(--text-2); font-size: 13px; font-weight: 700;
@@ -81,18 +92,18 @@ main { padding: 16px 20px 28px; max-width: 1480px; margin: 0 auto; }
 .drawer-btn.on { border-color: var(--gold); color: var(--gold); background: rgba(40,32,10,0.85); }
 .drawer-dot { position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #ff5a5a; border: 2px solid #0b110e; }
 .drawer-stack {
-  position: absolute; top: 44px; right: 6px; bottom: 6px; width: min(340px, 100%); z-index: 440;
-  display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overscroll-behavior: contain; pointer-events: none;
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .drawer-stack.empty { display: none; }
 .drawer { pointer-events: auto; flex: none; }
-.drawer > .panel { background: rgba(14, 22, 18, 0.9); backdrop-filter: blur(8px); border-color: rgba(255,255,255,0.12); box-shadow: 0 12px 30px rgba(0,0,0,0.45); }
+.drawer > .panel { background: rgba(14, 22, 18, 0.9); border-color: rgba(255,255,255,0.12); box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
 .drawer-backdrop { display: none; }
 @media (max-width: 1100px) {
   /* 좁은 화면: 아이콘 줄은 테이블 위 한 줄로 (무대가 작아 좌석을 가린다) */
   .table-wrap { display: flex; flex-direction: column; gap: 6px; }
-  .drawer-bar { position: static; order: -1; justify-content: flex-end; }
+  .drawer-bar { order: -1; flex-wrap: nowrap; }
   .drawer-btn .drawer-label { display: none; }
   .drawer-btn { padding: 5px 9px; font-size: 16px; }
   .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,0.45); border: 0; padding: 0; cursor: pointer; }

@@ -2,8 +2,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../store/settingsStore';
 
-// 테이블 위 서랍 (D-054): 테이블 오른쪽 위 아이콘 줄 → 누르면 오른쪽에서 밀려 나오는 반투명 패널.
-// 여러 개를 열면 세로로 쌓인다. 좁은 화면(≤1100px)에서는 화면 아래에서 올라오는 시트가 되고 한 번에 하나만.
+// 보조 패널 서랍 (D-054, D-055): 넓은 화면에서는 테이블 **옆** 열(펠트를 덮지 않는다) — 위에 아이콘 줄, 아래에 연 패널이 세로로 쌓이고
+// 테이블 높이 안에서 스크롤한다. 모두 닫으면 열은 아이콘 세로 줄로 좁아진다.
+// 좁은 화면(≤1100px)에서는 테이블 위 아이콘 줄 + 화면 아래에서 올라오는 시트, 한 번에 하나만.
 // 열림 상태는 부모가 쥔다(설정에 저장되거나 showAiDebug 같은 기존 설정을 그대로 쓴다).
 
 export interface DrawerItem {
@@ -55,9 +56,8 @@ export function TableDrawers({ items }: { items: DrawerItem[] }) {
   };
   const shown = items.filter(visible);
 
-  return (
-    <>
-      <div className="drawer-bar" role="toolbar" aria-label="보조 패널">
+  const bar = (
+    <div className="drawer-bar" role="toolbar" aria-label="보조 패널">
         {items.map((it) => {
           const dot = !visible(it) && it.count !== undefined && it.count > (seen.current[it.id] ?? 0);
           return (
@@ -68,8 +68,9 @@ export function TableDrawers({ items }: { items: DrawerItem[] }) {
             </button>
           );
         })}
-      </div>
-      {narrow && shown.length > 0 && <button type="button" className="drawer-backdrop" aria-label="패널 닫기" onClick={() => setSheet(null)} />}
+    </div>
+  );
+  const stack = (
       <div className={`drawer-stack${narrow ? ' sheet' : ''}${shown.length ? '' : ' empty'}`}>
         <AnimatePresence initial={false}>
           {shown.map((it) => (
@@ -86,6 +87,24 @@ export function TableDrawers({ items }: { items: DrawerItem[] }) {
           ))}
         </AnimatePresence>
       </div>
-    </>
+  );
+
+  if (narrow)
+    return (
+      <>
+        {bar}
+        {shown.length > 0 && <button type="button" className="drawer-backdrop" aria-label="패널 닫기" onClick={() => setSheet(null)} />}
+        {stack}
+      </>
+    );
+  // 넓은 화면: 테이블 옆 열. 내용은 열 안에 절대 위치로 넣어 열이 테이블보다 길어지지 않게 한다
+  // (길어지면 행동 버튼이 밀리고, 창 높이 맞춤(Stage fit)이 테이블을 더 줄인다)
+  return (
+    <aside className={`drawer-col${shown.length ? ' open' : ''}`}>
+      <div className="drawer-inner">
+        {bar}
+        {stack}
+      </div>
+    </aside>
   );
 }
