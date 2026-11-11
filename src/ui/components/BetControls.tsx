@@ -130,12 +130,17 @@ export function BetControls({
             ))}
           </div>
         </div>
-        {legal?.canRaise && (
+        {/* 레이즈할 수 없을 때도 줄 자리는 비워 둔다 — 차례마다 바 높이가 바뀌어 화면이 흔들리지 않게 (D-057) */}
+        {legal?.canRaise ? (
           <div className={`raise-hint${valid ? '' : ' bad'}`}>
             {minTo < maxTo ? `${won(minTo)} ~ ${won(maxTo)}` : `${won(maxTo)}만 가능 (올인)`}
             {/* 최소 레이즈 = 지금 베팅 + 직전 인상폭 (두 배가 아니라 "올린 만큼 이상 더") */}
             {!legal.isBet && situation && minTo < maxTo && ` · 최소 = ${won(situation.maxBet)} + 직전 인상폭 ${won(minTo - situation.maxBet)}`}
             {valid && raiseTo >= maxTo && ' · 올인'}
+          </div>
+        ) : (
+          <div className="raise-hint" aria-hidden style={{ visibility: 'hidden' }}>
+            &nbsp;
           </div>
         )}
       </div>

@@ -8,6 +8,7 @@ import { CoachPanel } from '../components/CoachPanel';
 import { type DrawerItem, TableDrawers } from '../components/Drawers';
 import { EquityPanel } from '../components/EquityPanel';
 import { HandRankChart } from '../components/HandRankChart';
+import { StableBar } from '../components/StableBar';
 import { Table } from '../components/Table';
 import { currentHandLabel, won } from '../format';
 import { unlockAudio } from '../sound/player';
@@ -112,7 +113,9 @@ export function TableScreen({ active }: { active: boolean }) {
           </div>
           <TableSideDrawers myHand={myHand} />
         </div>
-        <ActionBar active={active} />
+        <StableBar resetKey={phase === 'idle' ? 'setup' : 'play'}>
+          <ActionBar active={active} />
+        </StableBar>
       </div>
     </div>
   );

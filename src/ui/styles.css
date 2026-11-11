@@ -269,6 +269,10 @@ main:has(> .screen:not([hidden]) .table-col) { max-width: 1880px; }
 .ov-sub { color: var(--text-2); margin-bottom: 18px; }
 
 /* ── 행동 바 ── */
+/* 행동 바 자리 높이 고정 (D-057, StableBar) */
+.stable-bar { display: flex; flex-direction: column; gap: 10px; }
+.stable-bar.fill > .action-bar { flex: 1 1 auto; }
+.stable-bar.bottom { justify-content: flex-end; }
 .action-bar {
   display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 14px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; position: relative;
@@ -456,9 +460,7 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 /* 재생 화면 오른쪽 열: 코치 기록(이 게임의 핸드별 카드) / 핸드 기록 (D-056) */
 .replay-aside { display: flex; flex-direction: column; gap: 8px; min-width: 0; position: sticky; top: 70px; }
 .replay-aside > .segmented { align-self: flex-start; }
-.coach-log { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 2px; }
-.coach-card { flex: none; }
-.coach-card.current { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(232,195,106,0.35); }
+.coach-card { max-height: calc(100vh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .coach-card .panel-head h2 { flex: 1; }
 .replay-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .replay-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; flex-wrap: wrap; }

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY } from '../../engine/ai';
 import { formatCards, parseCards } from '../../engine/cards';
 import type { MultiHandRecord } from '../../engine/multi';
@@ -246,63 +246,45 @@ export function MultiHandPlayer({ rec, active, autoGuide = false, shareable = tr
 export const isMulti = (r: AnyHandRecord): r is MultiHandRecord => 'kind' in r && r.kind === 'multi';
 
 /**
- * 이 게임의 핸드별 코치 평가를 한 화면에 (게임 중 테이블 옆 AI 코치에 떴던 것과 같은 내용).
- * onOpen(핸드, n): 그 핸드를 재생 화면으로 열고 n번째 내 결정 직전 장면으로
+ * 지금 고른 핸드의 코치 기록 (게임 중 테이블 옆 AI 코치에 떴던 것과 같은 내용, D-056).
+ * onJump(n): 재생 화면에서 n번째 내 결정 직전 장면으로
  */
-function MatchCoachLog({ hands, byHand, onOpen, currentId }: { hands: AnyHandRecord[]; byHand: Record<string, HandReview | undefined>; onOpen: (handId: string, n?: number) => void; currentId: string | null }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // 지금 재생 중인 핸드 카드가 보이게 — 상자 안에서만 스크롤한다 (scrollIntoView는 페이지까지 움직인다, D-030)
-    const b = box.current;
-    const card = currentId ? b?.querySelector<HTMLElement>(`[data-hand="${currentId}"]`) : null;
-    if (b && card) b.scrollTop = card.offsetTop - b.offsetTop - 4;
-  }, [currentId, hands.length]);
-  if (hands.length === 0) return <div className="panel muted">보여 줄 핸드가 없습니다</div>;
+function HandCoachLog({ rec, review, onJump }: { rec: AnyHandRecord; review: HandReview | undefined; onJump: (n: number) => void }) {
+  const delta = rec.result.playerDelta;
   return (
-    <div className="coach-log" ref={box}>
-      {hands.map((h) => {
-        const rv = byHand[h.id];
-        const delta = h.result.playerDelta;
-        return (
-          <section key={h.id} data-hand={h.id} className={`panel coach coach-card${h.id === currentId ? ' current' : ''}`}>
-            <header className="panel-head">
-              <h2>
-                핸드 #{h.handNo} <span className="muted small">{h.startingHand}</span>
-              </h2>
-              <span className={`small ${delta >= 0 ? 'pos' : 'neg'}`}>
-                {delta >= 0 ? '+' : '−'}
-                {won(Math.abs(delta))}
-              </span>
-              <button className="chip-btn" onClick={() => onOpen(h.id)}>
-                재생 ▸
-              </button>
-            </header>
-            {!rv ? (
-              <div className="muted small">평가 중…</div>
-            ) : rv.decisions.length === 0 ? (
-              <div className="muted small">평가할 내 결정이 없습니다</div>
-            ) : (
-              <>
-                <div className="coach-summary">
-                  <ScoreRing score={rv.score} size={52} />
-                  <div className="coach-head">
-                    <div className="coach-headline">{rv.headline}</div>
-                    <div className="muted small">
-                      🎯 {rv.accuracy === null ? '–' : `${rv.accuracy.toFixed(0)}%`} · 📉 {won(Math.round(rv.loss))}
-                    </div>
-                  </div>
-                </div>
-                <div className="decision-list">
-                  {rv.decisions.map((d, n) => (
-                    <DecisionRow key={d.actionIndex} d={d} onJump={() => onOpen(h.id, n)} />
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-        );
-      })}
-    </div>
+    <section className="panel coach coach-card">
+      <header className="panel-head">
+        <h2>
+          핸드 #{rec.handNo} <span className="muted small">{rec.startingHand}</span>
+        </h2>
+        <span className={`small ${delta >= 0 ? 'pos' : 'neg'}`}>
+          {delta >= 0 ? '+' : '−'}
+          {won(Math.abs(delta))}
+        </span>
+      </header>
+      {!review ? (
+        <div className="muted small">평가 중…</div>
+      ) : review.decisions.length === 0 ? (
+        <div className="muted small">평가할 내 결정이 없습니다</div>
+      ) : (
+        <>
+          <div className="coach-summary">
+            <ScoreRing score={review.score} size={52} />
+            <div className="coach-head">
+              <div className="coach-headline">{review.headline}</div>
+              <div className="muted small">
+                🎯 {review.accuracy === null ? '–' : `${review.accuracy.toFixed(0)}%`} · 📉 {won(Math.round(review.loss))}
+              </div>
+            </div>
+          </div>
+          <div className="decision-list">
+            {review.decisions.map((d, n) => (
+              <DecisionRow key={d.actionIndex} d={d} onJump={() => onJump(n)} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -422,7 +404,7 @@ export function ReplayScreen({ active }: { active: boolean }) {
                 📜 핸드 기록
               </button>
             </div>
-            {sideTab === 'coach' ? <MatchCoachLog hands={shownHands} byHand={byHand} onOpen={openFromLog} currentId={rec.id} /> : <ReplayLog rec={rec} />}
+            {sideTab === 'coach' ? <HandCoachLog rec={rec} review={byHand[rec.id]} onJump={(n) => openFromLog(rec.id, n)} /> : <ReplayLog rec={rec} />}
           </aside>
         </div>
       ) : (

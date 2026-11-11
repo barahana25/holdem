@@ -15,6 +15,7 @@ import { type DrawerItem, TableDrawers } from '../components/Drawers';
 import { EquityPanel } from '../components/EquityPanel';
 import { HandRankChart } from '../components/HandRankChart';
 import { MultiTable } from '../components/MultiTable';
+import { StableBar } from '../components/StableBar';
 import type { MVisualState } from '../director/multiVisual';
 import { currentHandLabel, won } from '../format';
 import { unlockAudio } from '../sound/player';
@@ -557,7 +558,7 @@ function Game({ active }: { active: boolean }) {
             <span className="muted">👀 관전 중 — 이 게임이 끝나면 다음 게임부터 함께합니다</span>
           </div>
         ) : (
-          <>
+          <StableBar mode="bottom">
             {canPre && <PreActions v={v} />}
             {v.out[0] && v.handNo > 0 && s.phase !== 'matchOver' && <div className="muted small">💔 탈락했습니다. 게임이 끝날 때까지 지켜볼 수 있습니다.</div>}
             <div className="pre-actions util-row">
@@ -569,7 +570,7 @@ function Game({ active }: { active: boolean }) {
               {v.handNo > 0 && <DonateBox v={v} names={s.names} />}
             </div>
             <BetControls legal={legal} situation={situation} onAct={s.act} active={active} waitingText={waiting} />
-          </>
+          </StableBar>
         )}
         {s.error && <p className="neg small">{s.error}</p>}
       </div>
