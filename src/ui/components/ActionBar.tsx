@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { DIFFICULTY } from '../../engine/ai';
 import { getLegalActions } from '../../engine/game';
+import { ensureCfrStrategy, useCfrStrategy } from '../../services/cfrStrategy';
 import { useGame } from '../../store/gameStore';
 import { type Difficulty, useSettings } from '../../store/settingsStore';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -11,12 +12,18 @@ import { BetControls } from './BetControls';
 /** 대전 시작 전 설정: 승률·코치는 대전 중 화면에 보일지 결정 (꺼도 기록은 남아 코치 탭에서 분석 가능) */
 function MatchSetup({ onStart }: { onStart: () => void }) {
   const s = useSettings();
+  // 최강(D-058)은 학습한 전략표를 먼저 받아야 한다 — 받는 동안 시작을 막는다
+  const strategy = useCfrStrategy((x) => x.status);
+  useEffect(() => {
+    if (s.difficulty === 'master') void ensureCfrStrategy();
+  }, [s.difficulty]);
+  const waiting = s.difficulty === 'master' && strategy !== 'ready' && strategy !== 'error';
   return (
     <div className="action-bar center setup">
       <div className="setup-row">
         <span className="setup-label">난이도</span>
         <div className="segmented" role="radiogroup">
-          {(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => (
+          {(['easy', 'normal', 'hard', 'master'] as Difficulty[]).map((d) => (
             <button key={d} role="radio" aria-checked={s.difficulty === d} className={s.difficulty === d ? 'on' : ''} onClick={() => s.update({ difficulty: d })}>
               {DIFFICULTY[d].label}
             </button>
@@ -31,8 +38,9 @@ function MatchSetup({ onStart }: { onStart: () => void }) {
           <input type="checkbox" checked={s.showCoach} onChange={(e) => s.update({ showCoach: e.target.checked })} /> 🧠 AI 코치
         </label>
       </div>
-      <button className="btn primary big" onClick={onStart}>
-        게임 시작 <kbd>Space</kbd>
+      {s.difficulty === 'master' && strategy === 'error' && <div className="small neg">학습 전략을 받지 못해 어려움과 같은 계산으로 둡니다</div>}
+      <button className="btn primary big" onClick={onStart} disabled={waiting}>
+        {waiting ? '학습 전략 불러오는 중…' : '게임 시작'} <kbd>Space</kbd>
       </button>
     </div>
   );
@@ -45,6 +53,10 @@ export function ActionBar({ active }: { active: boolean }) {
   const act = useGame((s) => s.act);
   const nextHand = useGame((s) => s.nextHand);
   const newMatch = useGame((s) => s.newMatch);
+  // 최강 전략표를 받는 동안은 Space로도 시작하지 않는다 (시작 버튼과 같은 조건)
+  const difficulty = useSettings((s) => s.difficulty);
+  const strategy = useCfrStrategy((x) => x.status);
+  const loadingMaster = difficulty === 'master' && strategy !== 'ready' && strategy !== 'error';
 
   const hand = match?.hand && !match.hand.result ? match.hand : null;
   const legal = phase === 'human' && hand ? getLegalActions(hand) : null;
@@ -53,7 +65,7 @@ export function ActionBar({ active }: { active: boolean }) {
     [hand],
   );
 
-  const space = () => (phase === 'handOver' ? nextHand() : phase === 'matchOver' || phase === 'idle' ? newMatch() : undefined);
+  const space = () => (phase === 'handOver' ? nextHand() : (phase === 'matchOver' || phase === 'idle') && !loadingMaster ? newMatch() : undefined);
   // 행동 버튼이 없는 화면(시작 전·핸드 사이)에서도 Space가 동작하도록
   useHotkeys({ ' ': space }, active && phase !== 'human' && phase !== 'ai' && phase !== 'animating');
 

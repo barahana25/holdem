@@ -78,7 +78,7 @@ export function SettingsScreen() {
           <span className="tag">새 게임부터 적용</span>
         </header>
         <Row label="난이도" hint="높을수록 AI가 정확하게 판단합니다">
-          <Segmented<Difficulty> value={s.difficulty} onChange={(difficulty) => s.update({ difficulty })} options={[{ value: 'easy', label: '쉬움' }, { value: 'normal', label: '보통' }, { value: 'hard', label: '어려움' }]} />
+          <Segmented<Difficulty> value={s.difficulty} onChange={(difficulty) => s.update({ difficulty })} options={[{ value: 'easy', label: '쉬움' }, { value: 'normal', label: '보통' }, { value: 'hard', label: '어려움' }, { value: 'master', label: '최강' }]} />
         </Row>
         <Row label="시작 블라인드">
           <select value={s.startLevel} onChange={(e) => s.update({ startLevel: Number(e.target.value) })}>

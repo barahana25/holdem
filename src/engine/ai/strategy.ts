@@ -5,7 +5,7 @@ import { DIFFICULTY } from './difficulty';
 import { buildOptions } from './candidates';
 import { clamp, gaussian, potOdds, sampleIndex, softmax } from './math';
 import { equityVsRange, estimateRangeTop } from './range';
-import type { AIPlayer, Candidate, Decision, Difficulty } from './types';
+import type { AIPlayer, CalcDifficulty, Candidate, Decision } from './types';
 
 // 승률·팟 오즈·기대값 기반 AI (D-013)
 //  ① 승률 추정 → ② 후보 행동별 EV → ③ BB 단위 EV를 softmax로 확률화
@@ -18,7 +18,7 @@ interface OpponentStats {
   aggressive: number;
 }
 
-export function createAI(difficulty: Difficulty, seed: string): AIPlayer {
+export function createCalcAI(difficulty: CalcDifficulty, seed: string): AIPlayer {
   const P = DIFFICULTY[difficulty];
   const rng: Rng = createRng(deriveSeed(seed, 'ai', difficulty));
   const opp: OpponentStats = { facedBet: 0, foldedToBet: 0, actions: 0, aggressive: 0 };

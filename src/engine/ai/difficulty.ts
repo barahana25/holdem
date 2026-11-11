@@ -32,6 +32,24 @@ export interface DifficultyParams {
   postflopReraiseEquity: number;
 }
 
+const HARD: DifficultyParams = {
+  label: '어려움',
+  samples: 3000,
+  equityNoise: 0,
+  useRange: true,
+  rangeOnBigBets: true,
+  learnOpponent: true,
+  // arena 튜닝: 온도 0.5 → 0.25에서 보통 상대 승률 53.8% → 58.3% (각 400매치)
+  temperature: 0.25,
+  bluffFreq: 0.07,
+  slowplayFreq: 0.2,
+  betSizes: [0.33, 0.66, 1, 1.5],
+  openSizes: [2.2, 2.5, 3],
+  considerAllIn: true,
+  reraiseTop: [0.85, 0.95],
+  postflopReraiseEquity: 0.65,
+};
+
 export const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
   easy: {
     label: '쉬움',
@@ -65,21 +83,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     reraiseTop: [0.82, 0.94],
     postflopReraiseEquity: 0.62,
   },
-  hard: {
-    label: '어려움',
-    samples: 3000,
-    equityNoise: 0,
-    useRange: true,
-    rangeOnBigBets: true,
-    learnOpponent: true,
-    // arena 튜닝: 온도 0.5 → 0.25에서 보통 상대 승률 53.8% → 58.3% (각 400매치)
-    temperature: 0.25,
-    bluffFreq: 0.07,
-    slowplayFreq: 0.2,
-    betSizes: [0.33, 0.66, 1, 1.5],
-    openSizes: [2.2, 2.5, 3],
-    considerAllIn: true,
-    reraiseTop: [0.85, 0.95],
-    postflopReraiseEquity: 0.65,
-  },
+  hard: HARD,
+  // 최강(D-058)은 학습한 전략표로 두고, 표에 없는 상황만 어려움과 같은 계산으로 둔다
+  master: { ...HARD, label: '최강' },
 };

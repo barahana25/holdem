@@ -1,6 +1,9 @@
 import type { Action, LoggedAction, PlayerView, Seat } from '../game';
 
-export type Difficulty = 'easy' | 'normal' | 'hard';
+/** 계산으로 두는 난이도 (D-013) */
+export type CalcDifficulty = 'easy' | 'normal' | 'hard';
+/** master = "최강": 미리 학습한 헤즈업 전략표 (D-058) */
+export type Difficulty = CalcDifficulty | 'master';
 
 export interface Candidate {
   label: string;

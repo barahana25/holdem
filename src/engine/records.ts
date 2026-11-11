@@ -37,7 +37,7 @@ export interface MatchRecord {
   endedAt: number | null;
   seed: string;
   /** AI 난이도. 온라인 사람 상대는 'human' (D-034) */
-  difficulty: 'easy' | 'normal' | 'hard' | 'human';
+  difficulty: 'easy' | 'normal' | 'hard' | 'master' | 'human';
   opponentName?: string;
   /** 다인원 방: 좌석 순서의 이름 (0 = 나) */
   players?: string[];

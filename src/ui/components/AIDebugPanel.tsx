@@ -11,6 +11,8 @@ export function AIDebugPanel() {
   const decisions = useGame((s) => s.aiDecisions);
   if (!show) return null;
   const d = decisions.at(-1);
+  // 최강(학습한 전략, D-058)은 기대값을 계산하지 않는다
+  const hasEv = !!d && d.candidates.every((c) => Number.isFinite(c.ev));
 
   return (
     <section className="panel ai-debug">
@@ -36,11 +38,12 @@ export function AIDebugPanel() {
               </>
             )}
           </div>
+          {!hasEv && <div className="muted small">학습한 전략에서 고를 확률</div>}
           <table className="dbg-table">
             <thead>
               <tr>
                 <th>선택지</th>
-                <th>예상 손익</th>
+                {hasEv && <th>예상 손익</th>}
                 <th>고를 확률</th>
               </tr>
             </thead>
@@ -48,7 +51,7 @@ export function AIDebugPanel() {
               {d.candidates.map((c) => (
                 <tr key={c.label} className={c.label === d.chosen ? 'chosen' : ''}>
                   <td>{c.label}</td>
-                  <td className={c.ev >= 0 ? 'pos' : 'neg'}>{won(Math.round(c.ev))}</td>
+                  {hasEv && <td className={c.ev >= 0 ? 'pos' : 'neg'}>{won(Math.round(c.ev))}</td>}
                   <td>
                     <div className="prob">
                       <i style={{ width: `${c.prob * 100}%` }} />
