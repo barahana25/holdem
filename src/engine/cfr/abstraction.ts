@@ -273,3 +273,10 @@ export function cardBucket(hole: readonly Card[], board: readonly Card[], thr: T
 
 /** 전략표 키: 좌석·스트리트·카드 묶음·지금까지의 추상 행동 */
 export const infoKey = (s: AbsState, bucket: number): string => `${s.toAct}${s.street}${bucket.toString(36)}:${s.history}`;
+
+/** 전략표 값(확률 0~255를 두 자리 16진수로 이어 붙인 문자열) → 숫자 배열 */
+export function decodeProbs(hex: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
+  return out;
+}

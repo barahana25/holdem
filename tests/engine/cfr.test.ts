@@ -5,6 +5,8 @@ import { playMatch } from '../../src/engine/arena';
 import { type AbsState, applyCode, BUCKETS, handStrength, initialState, legalCodes, postflopBucket, STACK_BUCKETS, stackBucketIndex, utility } from '../../src/engine/cfr/abstraction';
 import { applyAction, createMatch, type MatchConfig, startHand, toPlayerView } from '../../src/engine/game';
 import { createRng } from '../../src/engine/rng';
+import { parseCards } from '../../src/engine/cards';
+import { COMBOS, comboId, solveRiver } from '../../src/engine/cfr/river';
 import { loadStrategy, STRATEGY_PATH } from '../../scripts/cfr/load';
 
 // 학습한 헤즈업 AI (D-058): 추상 게임 규칙, 실제 게임 ↔ 추상 게임 번역, 전략표로 둘 때 늘 합법
@@ -100,5 +102,50 @@ describe.skipIf(!existsSync(STRATEGY_PATH))('학습한 전략표로 대전', () 
     setCfrStrategy(null);
     expect(decisions).toBeGreaterThan(100);
     expect(fromTable / decisions).toBeGreaterThan(0.7);
+  }, 120_000);
+});
+
+describe('리버 실시간 풀이 (D-059)', () => {
+  const board = parseCards('Ks 7d 2c 9h 4s');
+  const only = (hands: string[]) => {
+    const r = new Float64Array(1326);
+    for (const h of hands) {
+      const [a, b] = parseCards(h);
+      r[comboId(a!, b!)] = 1;
+    }
+    return r;
+  };
+  const nuts = ['Kh Kd', 'Kc Kd', 'Kh Kc'];
+  const air = ['6h 5h', '6c 5c', '3h 3d', 'Qh Jh', 'Jc Th'];
+  const catchers = ['Ah Kc', 'Ad Kd', 'Qs Ks', 'Ac Kh'];
+
+  it('넛과 블러핑 패가 섞인 쪽의 넛은 베팅, 아무것도 없는 패는 팟 베팅에 접는다, 확률 합은 1', () => {
+    // 넛만 있으면 상대가 절대 콜하지 않아 베팅과 체크가 똑같다 — 그래서 블러핑 패를 섞은 양극화 분포로 본다
+    const r = solveRiver({ board, potEach: 2000, stack: 20000, bb: 500, first: 1, ranges: [only(catchers), only([...nuts, ...air])], path: [], iterations: 300 })!;
+    const kk = r.strategy(comboId(...(parseCards('Kh Kd') as [number, number])));
+    expect(kk.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+    expect(kk[0]).toBeLessThan(0.2); // 0번 = 체크
+    const facing = solveRiver({ board, potEach: 2000, stack: 20000, bb: 500, first: 1, ranges: [only(air), only(nuts)], path: [{ kind: 'raise', to: 4000 }], iterations: 300 })!;
+    expect(facing.actions[0]!.kind).toBe('fold');
+    expect(facing.strategy(comboId(...(parseCards('6h 5h') as [number, number])))[0]).toBeGreaterThan(0.95);
+  });
+
+  it('상대가 낸 금액이 트리에 없으면 그대로 끼워 넣고 그 자리에서 푼다', () => {
+    const uni = new Float64Array(1326);
+    COMBOS.forEach(([a, b], i) => (uni[i] = board.includes(a) || board.includes(b) ? 0 : 1));
+    const r = solveRiver({ board, potEach: 2000, stack: 20000, bb: 500, first: 1, ranges: [uni, uni], path: [{ kind: 'raise', to: 2750 }], iterations: 60 })!;
+    expect(r.actions.map((a) => a.kind)).toEqual(expect.arrayContaining(['fold', 'call', 'raise']));
+    const s = r.strategy(comboId(...(parseCards('Ah Kc') as [number, number])));
+    expect(s.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+  });
+});
+
+describe.skipIf(!existsSync(STRATEGY_PATH))('최강 + 리버 실시간 풀이로 대전', () => {
+  it('불법 행동 없이 끝나고 리버에서 실제로 풀이를 쓴다', () => {
+    loadStrategy();
+    const me = createCfrAI('s', undefined, { search: true, iterations: 60 });
+    playMatch([me, createAI('hard', 'h')], 'search-match', { maxHands: 60 });
+    setCfrStrategy(null);
+    expect(me.stats.searched).toBeGreaterThan(0);
   }, 120_000);
 });

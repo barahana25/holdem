@@ -1,7 +1,8 @@
 import type { Action, LoggedAction, PlayerView, Seat, Street } from '../game';
-import { type AbsState, applyCode, cardBucket, type Code, FRAC, handStrength, infoKey, initialState, legalCodes, STACK_BUCKETS, stackBucketIndex, type Thresholds } from '../cfr/abstraction';
+import { type AbsState, applyCode, cardBucket, type Code, decodeProbs, FRAC, handStrength, infoKey, initialState, legalCodes, STACK_BUCKETS, stackBucketIndex, type Thresholds } from '../cfr/abstraction';
 import { createRng, deriveSeed, type Rng } from '../rng';
 import { potOdds } from './math';
+import { riverSearch } from './cfrSearch';
 import { createCalcAI } from './strategy';
 import type { AIPlayer, Candidate, Decision } from './types';
 
@@ -38,11 +39,6 @@ export const cfrStrategyLoaded = () => loaded !== null;
 
 const STREET_NO: Record<Street, number> = { preflop: 0, flop: 1, turn: 2, river: 3, showdown: 4 } as Record<Street, number>;
 
-function decodeProbs(hex: string): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
-  return out;
-}
 
 /** 실제 베팅 크기(콜한 뒤의 팟 대비 비율)를 추상 행동 중 가장 가까운 것으로 (로그 척도) */
 function nearestRaise(s: AbsState, codes: Code[], frac: number): Code {
@@ -65,12 +61,22 @@ function nearestRaise(s: AbsState, codes: Code[], frac: number): Code {
   return best;
 }
 
-/** 실제 기록을 추상 상태로 다시 둔다. 흐름이 어긋나면 null */
-export function replayAbstract(view: PlayerView, stackBB: number): AbsState | null {
+export interface AbsStep {
+  /** 행동 직전의 추상 상태 */
+  state: AbsState;
+  code: Code;
+}
+
+/**
+ * 실제 기록을 추상 상태로 다시 둔다. 흐름이 어긋나면 그 직전까지의 단계와 ok = false.
+ * (리버 실시간 풀이는 리버 전까지만 맞으면 된다)
+ */
+export function walkAbstract(view: PlayerView, stackBB: number): { steps: AbsStep[]; state: AbsState; ok: boolean } {
   const dealer = view.dealer;
   const pos = (seat: Seat) => (seat === dealer ? 0 : 1);
   const bb = view.bb;
   let s = initialState(stackBB);
+  const steps: AbsStep[] = [];
   // 실제 칩 기준의 이번 스트리트 베팅 (번역에 필요한 팟 크기)
   let bets = [0, 0];
   bets[dealer] = view.sb;
@@ -83,7 +89,7 @@ export function replayAbstract(view: PlayerView, stackBB: number): AbsState | nu
       bets = [0, 0];
       maxBet = 0;
     }
-    if (s.end || s.street !== STREET_NO[a.street] || s.toAct !== pos(a.seat)) return null;
+    if (s.end || s.street !== STREET_NO[a.street] || s.toAct !== pos(a.seat)) return { steps, state: s, ok: false };
     const codes = legalCodes(s);
     let code: Code;
     if (a.kind === 'fold') code = 'f';
@@ -95,12 +101,20 @@ export function replayAbstract(view: PlayerView, stackBB: number): AbsState | nu
       const frac = (a.to - maxBet) / Math.max(potBefore + toCall, 1e-9);
       code = nearestRaise(s, codes, frac);
     }
-    if (!codes.includes(code)) return null;
+    if (!codes.includes(code)) return { steps, state: s, ok: false };
+    steps.push({ state: s, code });
     s = applyCode(s, code);
     bets[a.seat] = a.to;
     maxBet = Math.max(maxBet, a.to);
   }
-  if (s.end || s.street !== STREET_NO[view.street] || s.toAct !== pos(view.seat)) return null;
+  return { steps, state: s, ok: true };
+}
+
+/** 실제 기록을 추상 상태로 다시 둔다. 흐름이 어긋나면 null */
+export function replayAbstract(view: PlayerView, stackBB: number): AbsState | null {
+  const w = walkAbstract(view, stackBB);
+  const s = w.state;
+  if (!w.ok || s.end || s.street !== STREET_NO[view.street] || s.toAct !== (view.seat === view.dealer ? 0 : 1)) return null;
   return s;
 }
 
@@ -136,15 +150,25 @@ export function abstractToAction(code: Code, view: PlayerView): { action: Action
 
 export interface CfrStats {
   decisions: number;
+  /** 전략표로 둔 결정 (리버 실시간 풀이 포함) */
   fromTable: number;
+  /** 그중 리버 실시간 풀이로 둔 결정 (D-059) */
+  searched: number;
   fallback: number;
 }
 
+export interface CfrOptions {
+  /** 리버에서 실시간으로 다시 풀기 (D-059) */
+  search?: boolean;
+  /** 리버 풀이 반복 수 */
+  iterations?: number;
+}
+
 /** 학습한 전략표 AI. 표가 없거나 맞지 않는 상황은 어려움 AI가 대신 둔다 */
-export function createCfrAI(seed: string, strategy: CfrStrategy | null = loaded): AIPlayer & { stats: CfrStats } {
+export function createCfrAI(seed: string, strategy: CfrStrategy | null = loaded, opts: CfrOptions = {}): AIPlayer & { stats: CfrStats } {
   const rng: Rng = createRng(deriveSeed(seed, 'cfr'));
   const backup = createCalcAI('hard', deriveSeed(seed, 'cfr-backup'));
-  const stats: CfrStats = { decisions: 0, fromTable: 0, fallback: 0 };
+  const stats: CfrStats = { decisions: 0, fromTable: 0, searched: 0, fallback: 0 };
 
   function fallback(view: PlayerView, why: string): Decision {
     stats.fallback++;
@@ -152,36 +176,23 @@ export function createCfrAI(seed: string, strategy: CfrStrategy | null = loaded)
     return { action: d.action, rationale: { ...d.rationale, difficulty: 'master', note: `${why} → 계산으로 판단` } };
   }
 
-  function decide(view: PlayerView): Decision {
-    stats.decisions++;
-    if (!strategy) return fallback(view, '학습 전략 없음');
-    const eff = effectiveStackBB(view);
-    const si = stackBucketIndex(eff);
-    const s = replayAbstract(view, STACK_BUCKETS[si]!);
-    if (!s) return fallback(view, '학습한 흐름에 없는 상황');
-    const bucket = cardBucket(view.hole, view.board, strategy.thr);
-    const hex = strategy.tables[si]!.get(infoKey(s, bucket));
-    const codes = legalCodes(s);
-    if (!hex || hex.length !== codes.length * 2) return fallback(view, '학습 전략에 없는 상황');
-    const raw = decodeProbs(hex);
-    const legal = view.legal!;
-    // 실제로 둘 수 없는 행동(예: 실제로는 레이즈 불가)은 빼고 다시 나눈다
-    const usable = codes.map((c, i) => ((c === '1' || c === '2' || c === 'a') && !legal.canRaise ? 0 : c === 'f' && !legal.canFold ? 0 : raw[i]!));
-    const total = usable.reduce((a, b) => a + b, 0);
-    if (total <= 0) return fallback(view, '학습 전략에 없는 상황');
+  /** 행동 후보와 확률로 고르고 판단 근거를 만든다 */
+  function choose(view: PlayerView, options: { action: Action; label: string }[], probs: number[], note: string): Decision | null {
+    const total = probs.reduce((a, b) => a + b, 0);
+    if (!(total > 0)) return null;
     let r = rng.next() * total;
-    let pick = codes.length - 1;
-    for (let i = 0; i < codes.length; i++) {
-      r -= usable[i]!;
+    let pick = options.length - 1;
+    for (let i = 0; i < options.length; i++) {
+      r -= probs[i]!;
       if (r < 0) {
         pick = i;
         break;
       }
     }
-    stats.fromTable++;
-    const chosen = abstractToAction(codes[pick]!, view);
+    const legal = view.legal!;
     const pot = view.pot + view.bets[0] + view.bets[1];
-    const candidates: Candidate[] = codes.map((c, i) => ({ ...abstractToAction(c, view), ev: Number.NaN, prob: usable[i]! / total }));
+    const chosen = options[pick]!;
+    const candidates: Candidate[] = options.map((o, i) => ({ ...o, ev: Number.NaN, prob: probs[i]! / total }));
     const equity = handStrength(view.hole, view.board);
     return {
       action: chosen.action,
@@ -200,9 +211,41 @@ export function createCfrAI(seed: string, strategy: CfrStrategy | null = loaded)
         candidates,
         chosen: chosen.label,
         flags: { bluff: false, slowplay: false },
-        note: '학습한 전략',
+        note,
       },
     };
+  }
+
+  function decide(view: PlayerView): Decision {
+    stats.decisions++;
+    if (!strategy) return fallback(view, '학습 전략 없음');
+    const eff = effectiveStackBB(view);
+    const si = stackBucketIndex(eff);
+    const walk = walkAbstract(view, STACK_BUCKETS[si]!);
+    // 리버: 리버 전까지의 기록이 학습한 흐름에 맞으면 실제 칩 크기로 다시 푼다
+    if (opts.search && view.street === 'river' && (walk.ok || walk.state.street === 3)) {
+      const res = riverSearch(view, strategy, si, walk.steps, opts.iterations);
+      const d = res && choose(view, res.options, res.probs, '리버 실시간 풀이');
+      if (d) {
+        stats.fromTable++;
+        stats.searched++;
+        return d;
+      }
+    }
+    const s = replayAbstract(view, STACK_BUCKETS[si]!);
+    if (!s) return fallback(view, '학습한 흐름에 없는 상황');
+    const bucket = cardBucket(view.hole, view.board, strategy.thr);
+    const hex = strategy.tables[si]!.get(infoKey(s, bucket));
+    const codes = legalCodes(s);
+    if (!hex || hex.length !== codes.length * 2) return fallback(view, '학습 전략에 없는 상황');
+    const raw = decodeProbs(hex);
+    const legal = view.legal!;
+    // 실제로 둘 수 없는 행동(예: 실제로는 레이즈 불가)은 빼고 다시 나눈다
+    const usable = codes.map((c, i) => ((c === '1' || c === '2' || c === 'a') && !legal.canRaise ? 0 : c === 'f' && !legal.canFold ? 0 : raw[i]!));
+    const d = choose(view, codes.map((c) => abstractToAction(c, view)), usable, '학습한 전략');
+    if (!d) return fallback(view, '학습 전략에 없는 상황');
+    stats.fromTable++;
+    return d;
   }
 
   return { difficulty: 'master', decide, observe: (log, seat) => backup.observe(log, seat), stats };
