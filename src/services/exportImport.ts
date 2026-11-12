@@ -66,7 +66,7 @@ function checkMultiHand(h: unknown, i: number): string | null {
 }
 
 export function validateImport(json: unknown): { file: ExportFile | null; errors: string[] } {
-  if (!isObj(json) || json.app !== 'holdem-lab') return { file: null, errors: ['Hold\'em Lab 내보내기 파일이 아닙니다'] };
+  if (!isObj(json) || json.app !== 'holdem-lab') return { file: null, errors: ['Hold\'em 내보내기 파일이 아닙니다'] };
   if (json.schemaVersion !== SCHEMA_VERSION) return { file: null, errors: [`지원하지 않는 버전: ${String(json.schemaVersion)}`] };
   if (!Array.isArray(json.matches) || !Array.isArray(json.hands)) return { file: null, errors: ['matches/hands 배열이 없습니다'] };
   const errors: string[] = [];
