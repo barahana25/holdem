@@ -2,7 +2,7 @@ import { type Card, formatCard } from '../../engine/cards';
 import type { MEvent, MHandResult, Street } from '../../engine/multi';
 import { HIDDEN_CARD } from '../../online/protocol';
 import { type SoundName, voiceFor } from '../sound/sounds';
-import { runoutStart } from './visual';
+import { relabelAllIn, runoutStart } from './visual';
 
 // 다인원 연출 감독 (D-037): 1대1 연출(visual.ts)과 같은 방식 — 엔진 이벤트를 한 단계씩 화면 상태에 반영하는 순수 함수.
 // 좌석은 "나 = 0"으로 회전된 번호. 남의 홀카드는 가려진 값(HIDDEN_CARD)으로 오고 쇼다운에서 실제 카드로 바뀐다.
@@ -269,6 +269,8 @@ function applyEvent(v: MVisualState, e: MEvent, id: (p: string) => string): MVis
         ...(v.bets[e.seat]! > 0 ? [{ id: id('kept'), amount: v.bets[e.seat]!, from: bet, loc: bet }] : []),
         { id: id('ret'), amount: e.amount, from: bet, loc: seatLoc(e.seat) },
       ];
+      // 다 접어서 돌려받은 경우는 그대로 둔다 — 상대가 올인으로 받아서 남은 초과분일 때만
+      if (v.inHand.some((on, s) => on && s !== e.seat && !v.folded[s])) relabelAllIn(v, e.seat, v.bets[e.seat]!);
       return v;
     }
     case 'collect':

@@ -237,6 +237,24 @@ export function applyStep(prev: VisualState, step: VisualStep): VisualState {
   }
 }
 
+/**
+ * 칩이 더 많은 쪽의 올인은 상대가 받을 수 없는 초과분을 돌려받는다.
+ * 배지와 기록의 "올인 금액"을 실제로 걸린 금액으로 고친다 (엔진 기록은 그대로)
+ */
+export function relabelAllIn<L extends { kind: string; text: string; seat?: number; tone?: string }>(
+  v: { badges: ({ text: string; kind: string } | null)[]; log: L[] },
+  seat: number,
+  kept: number,
+): void {
+  const badge = v.badges[seat];
+  if (badge?.kind !== 'allin') return;
+  const text = `올인 ${won(kept)}`;
+  v.badges[seat] = { ...badge, text };
+  let i = v.log.length - 1;
+  while (i >= 0 && !(v.log[i]!.kind === 'act' && v.log[i]!.seat === seat)) i--;
+  if (i >= 0 && v.log[i]!.tone === 'allin') v.log = v.log.map((l, j) => (j === i ? { ...l, text } : l));
+}
+
 function applyEvent(v: VisualState, e: GameEvent, id: (p: string) => string): VisualState {
   switch (e.t) {
     case 'handStart':
@@ -294,6 +312,8 @@ function applyEvent(v: VisualState, e: GameEvent, id: (p: string) => string): Vi
         ...(v.bets[e.seat] > 0 ? [{ id: id('kept'), amount: v.bets[e.seat], from: bet, loc: bet }] : []),
         { id: id('ret'), amount: e.amount, from: bet, loc: seatChip(e.seat) },
       ];
+      // 상대가 접어서 돌려받은 경우는 그대로 둔다 — 상대가 올인으로 받아서 남은 초과분일 때만
+      if (v.badges[e.seat === 0 ? 1 : 0]?.kind !== 'fold') relabelAllIn(v, e.seat, v.bets[e.seat]);
       return v;
     }
 

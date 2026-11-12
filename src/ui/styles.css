@@ -305,6 +305,8 @@ main:has(> .screen:not([hidden]) .table-col) { max-width: 1880px; }
 .ab-buttons .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--btn-shadow), 0 3px 6px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.15); }
 .ab-buttons .btn:disabled { box-shadow: 0 2px 0 var(--btn-shadow), inset 0 1px 0 rgba(255,255,255,0.08); }
 .ab-buttons .btn kbd { opacity: 0.7; font-family: ui-monospace, monospace; }
+/* 내 칩이 더 많을 때 올인 버튼 옆 "(상대 올인)" — 좁은 화면에서는 아래 안내 줄만 남긴다 */
+.ab-buttons .btn .ab-sub { font-size: 0.72em; opacity: 0.85; }
 .btn.fold { --btn-shadow: #4a1414; background: linear-gradient(180deg, #c44a3f 0%, #a52f2a 55%, #7f1f1f 100%); color: #fff0ee; }
 .btn.call { --btn-shadow: #10401f; background: linear-gradient(180deg, #44b764 0%, #2b8f4a 55%, #1d6b36 100%); color: #f0fff3; }
 .btn.raise { --btn-shadow: #6b4a10; background: linear-gradient(180deg, #f3cf6a 0%, #d9a62e 55%, #b07f1c 100%); color: #2a1d04; text-shadow: 0 1px 0 rgba(255,255,255,0.35); }
@@ -603,6 +605,7 @@ input[type='range'].volume:disabled { opacity: 0.4; }
   .match-info { gap: 10px; font-size: 0.82rem; }
   .ab-buttons { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .ab-buttons .btn { padding: 13px 8px; font-size: 16px; min-width: 0; }
+  .ab-buttons .btn .ab-sub { display: none; }
   .chat-bubble { font-size: 15px; max-width: 180px; }
   .mbadge { font-size: 14px; padding: 4px 9px; }
   .action-bar { padding: 10px; gap: 10px; }

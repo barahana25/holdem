@@ -491,7 +491,19 @@ function Game({ active }: { active: boolean }) {
   const view = s.view;
   const legal = s.phase === 'human' && view?.legal ? view.legal : null;
   const situation = useMemo(
-    () => (view ? { myBet: view.bets[0]!, maxBet: Math.max(...view.bets), potTotal: view.pot + view.bets.reduce((a, b) => a + b, 0), bb: view.bb, street: view.street, key: view.log.length } : null),
+    () =>
+      view
+        ? {
+            myBet: view.bets[0]!,
+            maxBet: Math.max(...view.bets),
+            potTotal: view.pot + view.bets.reduce((a, b) => a + b, 0),
+            bb: view.bb,
+            street: view.street,
+            key: view.log.length,
+            // 남은 상대 중 가장 많이 받을 수 있는 사람 (나 = 좌석 0)
+            coverTo: Math.max(0, ...view.bets.map((b, d) => (d !== 0 && view.inHand[d] && !view.folded[d] ? b + view.stacks[d]! : 0))),
+          }
+        : null,
     [view],
   );
   // 족보표 강조용: 지금 내 패 (관전자·폴드 뒤에는 없음)

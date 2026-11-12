@@ -35,6 +35,25 @@ describe('연출 감독', () => {
     expect(v.chips.map((c) => c.loc).sort()).toEqual(['bet0', 'bet1']);
   });
 
+  it('칩 많은 쪽 올인을 상대가 올인 콜하면 배지·기록의 올인 금액은 실제로 걸린 금액 (초과분 반환 뒤)', () => {
+    const deck = stackDeck('Kc Kd', 'As Ah', '2s 7d 9c Jh 3s');
+    let m: MatchState = createMatch(DEFAULT_CONFIG, 'visual', { firstDealer: 0, deckFor: () => deck, stacks: [50_000, 3_000] });
+    const r = startHand(m);
+    m = r.state;
+    let v = run(expandEvents(r.events, {}), initialVisual(m.stacks));
+    ({ m, v } = step(m, v, 0, { type: 'allin' }));
+    expect(v.badges[0]?.text).toBe('올인 50,000');
+    ({ m, v } = step(m, v, 1, { type: 'call' }));
+    expect(v.log.filter((l) => l.kind === 'act' && l.seat === 0 && l.tone === 'allin').at(-1)?.text).toBe('올인 3,000');
+  });
+
+  it('상대가 접어서 돌려받은 올인은 금액을 바꾸지 않는다', () => {
+    let { m, v } = setup();
+    ({ m, v } = step(m, v, 0, { type: 'allin' }));
+    ({ m, v } = step(m, v, 1, { type: 'fold' }));
+    expect(v.log.filter((l) => l.kind === 'act' && l.seat === 0 && l.tone === 'allin').at(-1)?.text).toBe('올인 50,000');
+  });
+
   it('관전 모드면 상대 카드도 앞면', () => {
     const { v } = setup(true);
     expect(v.cards.filter((c) => c.loc.at === 'hole' && c.faceUp)).toHaveLength(4);

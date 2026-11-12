@@ -61,7 +61,7 @@ export function ActionBar({ active }: { active: boolean }) {
   const hand = match?.hand && !match.hand.result ? match.hand : null;
   const legal = phase === 'human' && hand ? getLegalActions(hand) : null;
   const situation = useMemo(
-    () => (hand ? { myBet: hand.bets[0], maxBet: Math.max(hand.bets[0], hand.bets[1]), potTotal: hand.pot + hand.bets[0] + hand.bets[1], bb: hand.bb, street: hand.street, key: hand.log.length } : null),
+    () => (hand ? { myBet: hand.bets[0], maxBet: Math.max(hand.bets[0], hand.bets[1]), potTotal: hand.pot + hand.bets[0] + hand.bets[1], bb: hand.bb, street: hand.street, key: hand.log.length, coverTo: hand.bets[1] + hand.stacks[1] } : null),
     [hand],
   );
 
