@@ -11,3 +11,6 @@ docs/report/build/deck
 docs/report/build/assemble.log
 docs/report/build/template.hwp
 @eaDir/
+docs/report/build/base.hwp
+docs/report/build/base.pdf
+docs/report/appendix/out
