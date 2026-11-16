@@ -40,7 +40,7 @@ describe('연출 감독', () => {
     let m: MatchState = createMatch(DEFAULT_CONFIG, 'visual', { firstDealer: 0, deckFor: () => deck, stacks: [50_000, 3_000] });
     const r = startHand(m);
     m = r.state;
-    let v = run(expandEvents(r.events, {}), initialVisual(m.stacks));
+    let v = run(expandEvents(r.events, { revealOpponent: false }), initialVisual(m.stacks));
     ({ m, v } = step(m, v, 0, { type: 'allin' }));
     expect(v.badges[0]?.text).toBe('올인 50,000');
     ({ m, v } = step(m, v, 1, { type: 'call' }));
