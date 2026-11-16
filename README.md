@@ -11,7 +11,7 @@
 - 계정(선택)·전적·다인원 Elo 랭킹·업적, 핸드 공유 링크
 - 게임다운 화면: 테이블 중심 레이아웃(보조 패널은 여닫는 서랍), SVG 아바타·차례 시간 고리, 승리·올인 연출, 빠른 참가 로비, 배경 음악(선택)
 
-설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md) · 결과보고서·발표자료: 이 폴더의 `레벨 3_결과보고서_*`, `발표자료_*` (원고 `docs/report/`, hwp·pdf는 `보고서_hwp_pdf_만들기.bat`)
+설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md)
 
 ## 실행
 

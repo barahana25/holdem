@@ -14,3 +14,9 @@ docs/report/build/template.hwp
 docs/report/build/base.hwp
 docs/report/build/base.pdf
 docs/report/appendix/out
+
+# 개인정보가 든 보고서·발표자료 (저장소에 올리지 않음)
+docs/report/
+*2025114794*
+보고서_hwp_pdf_만들기.bat
+~$*
