@@ -18,6 +18,8 @@
 Node.js 22.13 이상이 필요합니다(서버 DB가 내장 `node:sqlite`를 씁니다).
 
 ```bash
+git clone https://github.com/barahana25/holdem.git
+cd holdem
 npm install
 npm run dev        # 화면 http://localhost:5199 + 온라인 서버 5200
 npm test           # 테스트
