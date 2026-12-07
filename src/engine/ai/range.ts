@@ -130,7 +130,7 @@ export function equityVsRange(hero: Card[], board: Card[], rangeTop: number, sam
 
 /**
  * 다인원: 상대마다 레인지가 다를 때의 승률 (D-037). 상대별로 기각 표집하고, 가장 강한 상대와 비교한다.
- * 여러 명과 비기면 무승부 1회로 센다 (근사).
+ * 공동 승자는 실제 인원수대로 팟을 나눈다.
  */
 export function equityVsRanges(hero: Card[], board: Card[], tops: readonly number[], samples: number, rng: Rng): number {
   if (tops.length === 1) return equityVsRange(hero, board, tops[0]!, samples, rng);
@@ -169,9 +169,14 @@ export function equityVsRanges(hero: Card[], board: Card[], tops: readonly numbe
       for (const vb of vbs) vb[2 + i] = rest[p]!;
     }
     const h = evaluateFast(hb, 7);
-    let best = 0;
-    for (const vb of vbs) best = Math.max(best, evaluateFast(vb, 7));
-    score += h > best ? 1 : h === best ? 0.5 : 0;
+    let beaten = false;
+    let ties = 1;
+    for (const vb of vbs) {
+      const v = evaluateFast(vb, 7);
+      if (v > h) beaten = true;
+      if (v === h) ties++;
+    }
+    score += beaten ? 0 : 1 / ties;
     n++;
   }
   return n ? score / n : 1 / (k + 1);

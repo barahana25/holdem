@@ -1,0 +1,68 @@
+{
+  "before": "results/multi10-incumbent-dev-hard.json",
+  "after": "results/multi10-early-dev-hard.json",
+  "seed": "multi10-dev-20261202",
+  "opponent": "hard",
+  "rows": [
+    {
+      "players": 6,
+      "handsPerVersion": 1800,
+      "oldBB100": 86.27777777777777,
+      "newBB100": 93.4305555555556,
+      "improvementBB100": 7.152777777777776,
+      "pairedCI95": [
+        -48.847569451432385,
+        63.153125006987935
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 7,
+      "handsPerVersion": 2100,
+      "oldBB100": 196.7190476190475,
+      "newBB100": 171.0047619047619,
+      "improvementBB100": -25.71428571428574,
+      "pairedCI95": [
+        -61.591900364633936,
+        10.163328936062454
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 8,
+      "handsPerVersion": 2400,
+      "oldBB100": 365.9645833333334,
+      "newBB100": 371.38750000000005,
+      "improvementBB100": 5.422916666666666,
+      "pairedCI95": [
+        -34.16751404789032,
+        45.01334738122365
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 9,
+      "handsPerVersion": 2700,
+      "oldBB100": 369.59074074074067,
+      "newBB100": 335.2481481481481,
+      "improvementBB100": -34.34259259259259,
+      "pairedCI95": [
+        -74.36989885671343,
+        5.684713671528257
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 10,
+      "handsPerVersion": 3000,
+      "oldBB100": 146.03499999999988,
+      "newBB100": 141.0150000000001,
+      "improvementBB100": -5.019999999999994,
+      "pairedCI95": [
+        -35.10141253751295,
+        25.061412537512957
+      ],
+      "evidence": "inconclusive"
+    }
+  ]
+}

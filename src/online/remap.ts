@@ -60,6 +60,8 @@ export function rotateView(view: MView, v: number): MView {
     button: d(view.button),
     stacks: rotateArr(view.stacks, v),
     bets: rotateArr(view.bets, v),
+    contributed: rotateArr(view.contributed, v),
+    acted: rotateArr(view.acted, v),
     folded: rotateArr(view.folded, v),
     inHand: rotateArr(view.inHand, v),
     toAct: view.toAct === null ? null : d(view.toAct),

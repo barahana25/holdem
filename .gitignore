@@ -1,4 +1,5 @@
 node_modules
+releases/
 dist
 *.tsbuildinfo
 .vite
@@ -14,6 +15,15 @@ docs/report/build/template.hwp
 docs/report/build/base.hwp
 docs/report/build/base.pdf
 docs/report/appendix/out
+
+# 로컬 Codex 작업/변환 산출물
+.codex-build/
+.codex-*.md
+images/.codex-*/
+
+# 로컬 녹화 및 생성 로그
+*.mp4
+results/**/*.log
 
 # 개인정보가 든 보고서·발표자료 (저장소에 올리지 않음)
 docs/report/

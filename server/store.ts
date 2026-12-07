@@ -55,6 +55,8 @@ export class Store {
   constructor(file = ':memory:', private readonly now: () => number = Date.now) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
+    // Different room workers share this local database, but never a rooms.json file.
+    this.db.exec('PRAGMA busy_timeout = 5000');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS users (
@@ -82,10 +84,16 @@ export class Store {
     const bad = validateCredentials(name, password);
     if (bad) return bad;
     if (this.db.prepare('SELECT 1 FROM users WHERE name = ?').get(name)) return '이미 있는 이름입니다';
-    const r = this.db.prepare('INSERT INTO users (name, pw, created) VALUES (?, ?, ?)').run(name, hashPassword(password), this.now());
-    const id = Number(r.lastInsertRowid);
-    this.db.prepare('INSERT INTO stats (user_id) VALUES (?)').run(id);
-    return { user: { id, name }, token: this.newSession(id) };
+    const passwordHash = hashPassword(password);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = this.db.prepare('INSERT INTO users (name, pw, created) VALUES (?, ?, ?)').run(name, passwordHash, this.now());
+      const id = Number(r.lastInsertRowid);
+      this.db.prepare('INSERT INTO stats (user_id) VALUES (?)').run(id);
+      const result = { user: { id, name }, token: this.newSession(id) };
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
 
   login(name: string, password: string): { user: PublicUser; token: string } | string {
@@ -130,11 +138,15 @@ export class Store {
   /** 매치 결과: 등수 순서(1등 먼저)의 로그인 사용자들. 레이팅은 다인원 Elo (D-040) */
   recordMatch(order: number[]): void {
     if (!order.length) return;
-    const ratings = order.map((id) => (this.db.prepare('SELECT rating FROM stats WHERE user_id = ?').get(id) as { rating: number }).rating);
-    const next = multiElo(ratings);
-    order.forEach((id, i) => {
-      this.db.prepare('UPDATE stats SET matches = matches + 1, wins = wins + ?, rating = ? WHERE user_id = ?').run(i === 0 ? 1 : 0, next[i]!, id);
-    });
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const ratings = order.map((id) => (this.db.prepare('SELECT rating FROM stats WHERE user_id = ?').get(id) as { rating: number }).rating);
+      const next = multiElo(ratings);
+      order.forEach((id, i) => {
+        this.db.prepare('UPDATE stats SET matches = matches + 1, wins = wins + ?, rating = ? WHERE user_id = ?').run(i === 0 ? 1 : 0, next[i]!, id);
+      });
+      this.db.exec('COMMIT');
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
 
   stats(userId: number): UserStats {

@@ -73,7 +73,7 @@ function SettingsToggles({ value, onChange, disabled, minPlayers = 2 }: { value:
         <label className="check">
           <input type="checkbox" disabled={disabled} checked={value.showCoach} onChange={(e) => set({ showCoach: e.target.checked })} /> 🧠 AI 코치
         </label>
-        <label className="check" title="끄면 게임 중에는 아무도 들어올 수 없습니다">
+        <label className="check" title="정원이 찬 방과 진행 중인 게임의 관전을 허용합니다">
           <input type="checkbox" disabled={disabled} checked={value.allowSpectators} onChange={(e) => set({ allowSpectators: e.target.checked })} /> 👀 관전 허용
         </label>
       </div>
@@ -111,6 +111,8 @@ function RoomCard({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | n
   const [askPw, setAskPw] = useState(false);
   const [pw, setPw] = useState('');
   const full = r.players >= r.max;
+  const blocked = !r.settings.allowSpectators && (full || r.status === 'playing');
+  const joinLabel = full ? (blocked ? '관전 불가' : '관전하기') : r.status === 'playing' ? (blocked ? '게임 진행 중' : '관전 · 다음 게임 참가') : '참가하기';
   return (
     <div className={`room-card${full ? ' full' : ''}${r.status === 'playing' ? ' playing' : ''}`}>
       <div className="room-card-head">
@@ -127,6 +129,8 @@ function RoomCard({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | n
         <span className="rbadge">{r.settings.turnSeconds === null ? '⏱ 무제한' : `⏱ ${r.settings.turnSeconds}초`}</span>
         {r.settings.showEquity && <span className="rbadge">📈</span>}
         {r.settings.showCoach && <span className="rbadge">🧠</span>}
+        {(r.spectators ?? 0) > 0 && <span className="rbadge">👀 관전 {r.spectators}명</span>}
+        {full && r.settings.allowSpectators && <span className="rbadge">자리 마감 · 관전 가능</span>}
       </div>
       <div className="room-card-foot">
         <span className="room-count">
@@ -137,15 +141,15 @@ function RoomCard({ r, onJoin }: { r: RoomSummary; onJoin: (password: string | n
             className="pw-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (pw.length === 4) onJoin(pw);
+              if (pw.length === 4 && !blocked) onJoin(pw);
             }}
           >
             <input autoFocus className="pw-input" inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="0000" value={pw} onChange={(e) => setPw(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="비밀번호 4자리" />
-            <button className="btn small-btn primary" disabled={pw.length !== 4}>입장</button>
+            <button className="btn small-btn primary" disabled={pw.length !== 4 || blocked}>{joinLabel}</button>
           </form>
         ) : (
-          <button className="btn small-btn primary" disabled={full} onClick={() => (r.locked ? setAskPw(true) : onJoin(null))} title={r.status === 'playing' ? '대기방에서 기다리다 다음 게임부터 참가합니다' : undefined}>
-            {full ? '꽉 참' : r.status === 'playing' ? '대기 참가' : '참가'}
+          <button className="btn small-btn primary" disabled={blocked} onClick={() => (r.locked ? setAskPw(true) : onJoin(null))} title={full && !blocked ? '플레이어 자리를 차지하지 않고 관전합니다' : undefined}>
+            {joinLabel}
           </button>
         )}
       </div>
@@ -205,20 +209,22 @@ function Lobby() {
 
   return (
     <div className="lobby-grid wide">
-      <section className="panel">
-        <AccountBox />
-      </section>
       <section className="panel lobby-hero">
+        <header className="identity-heading">
+          <h2>{account ? '게임에 참가하기' : '닉네임으로 바로 시작'}</h2>
+          <p>{account ? '로그인한 계정 이름으로 참가합니다.' : '가입 없이도 플레이할 수 있어요. 게임에서 쓸 이름을 정해 주세요.'}</p>
+        </header>
         <div className="lobby-name">
           {account ? (
             <span className="small">
               👤 <b>{account.name}</b> (으)로 참가합니다
             </span>
           ) : (
-            <label className="field">
-              <span>이름</span>
-              <input value={typedName} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="닉네임 (손님)" />
-            </label>
+            <div className="identity-field nickname-field">
+              <label htmlFor="game-nickname">게임 닉네임 <span className="field-optional">선택</span></label>
+              <input id="game-nickname" name="nickname" value={typedName} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="예: 포커하는곰" autoComplete="nickname" aria-describedby="nickname-help" />
+              <span className="field-help" id="nickname-help">최대 16자 · 비워 두면 ‘손님’으로 참가합니다.</span>
+            </div>
           )}
           <span className="tag">2~{MAX_PLAYERS}명 · 토너먼트</span>
         </div>
@@ -240,6 +246,10 @@ function Lobby() {
           </button>
         </div>
         {error && <p className="neg small">{error}</p>}
+      </section>
+
+      <section className="panel account-panel">
+        <AccountBox />
       </section>
 
       {creating && (
@@ -292,14 +302,16 @@ function Lobby() {
 /** 대기방 좌석 미리보기 (D-054): 최대 인원만큼 자리, 앉은 사람은 아바타·이름 */
 function SeatPreview({ room, isHost, onRemoveBot }: { room: NonNullable<ReturnType<typeof useOnline.getState>['room']>; isHost: boolean; onRemoveBot: (i: number) => void }) {
   const playing = room.status === 'playing';
-  const slots = Math.max(room.settings.maxPlayers, room.players.length);
+  const participants = room.players.map((_, i) => i).filter((i) => !room.observers?.[i]);
+  const slots = room.settings.maxPlayers;
   return (
     <div className="seat-preview">
-      {Array.from({ length: slots }, (_, i) => {
+      {Array.from({ length: slots }, (_, slot) => {
+        const i = participants[slot] ?? -1;
         const p = room.players[i];
         if (p === undefined) {
           return (
-            <div key={i} className="wseat empty">
+            <div key={`empty-${slot}`} className="wseat empty">
               <span className="wseat-avatar" />
               <span className="wseat-name muted">빈자리</span>
             </div>
@@ -329,6 +341,51 @@ function SeatPreview({ room, isHost, onRemoveBot }: { room: NonNullable<ReturnTy
   );
 }
 
+/** 방장에게만 표시. 대상 ID를 유지하므로 목록이 바뀌어도 다른 사람을 강퇴하지 않는다. */
+function HostControls() {
+  const room = useOnline((s) => s.room);
+  const kick = useOnline((s) => s.kick);
+  const [pending, setPending] = useState<string | null>(null);
+  if (!room || room.you !== room.host) return null;
+  const members = room.players.map((name, i) => ({ id: room.memberIds?.[i], name, i }))
+    .filter((m) => m.i !== room.you && m.id);
+  const target = members.find((m) => m.id === pending);
+  return (
+    <details className="host-controls">
+      <summary>👑 참가자 관리</summary>
+      {members.length === 0 && <p className="small muted">다른 참가자가 없습니다.</p>}
+      {members.map((m) => (
+        <div className="host-member" key={m.id}>
+          <span className="host-member-name">{m.name}</span>
+          <span className="small muted">{room.bots[m.i] ? 'AI' : !room.connected[m.i] ? '재연결 대기' : room.observers?.[m.i] || room.status === 'playing' && !room.seated[m.i] ? '관전' : ''}</span>
+          <button className="chip-btn neg" onClick={() => setPending(m.id!)} aria-label={`${m.name} 강퇴`}>강퇴</button>
+        </div>
+      ))}
+      {target && (
+        <div className="kick-confirm" role="group" aria-label="강퇴 확인">
+          <p><strong>{target.name}</strong> 님을 강퇴할까요?{room.status === 'playing' && ' 진행 중인 게임에서 즉시 퇴장 처리됩니다.'}</p>
+          <button className="btn small-btn" onClick={() => { kick(target.id!); setPending(null); }}>강퇴하기</button>
+          <button className="chip-btn" onClick={() => setPending(null)}>취소</button>
+        </div>
+      )}
+    </details>
+  );
+}
+
+function SpectatorNotice() {
+  const room = useOnline((s) => s.room);
+  const takeSeat = useOnline((s) => s.takeSeat);
+  if (!room) return null;
+  const observer = room.observers?.[room.you];
+  const full = room.players.filter((_, i) => !room.observers?.[i]).length >= room.settings.maxPlayers;
+  return (
+    <div className="spectator-notice">
+      <span>{observer ? '👀 관전 중 · 플레이어 자리를 차지하지 않습니다.' : '👀 이번 게임은 관전하며, 다음 게임부터 참가합니다.'}</span>
+      {observer && <button className="btn small-btn" disabled={full} onClick={takeSeat}>{full ? '빈자리 기다리는 중' : room.status === 'playing' ? '다음 게임 참가하기' : '빈자리로 참가하기'}</button>}
+    </div>
+  );
+}
+
 function WaitingRoom() {
   const room = useOnline((s) => s.room)!;
   const start = useOnline((s) => s.start);
@@ -339,6 +396,8 @@ function WaitingRoom() {
   const error = useOnline((s) => s.error);
   const isHost = room.you === room.host;
   const playing = room.status === 'playing';
+  const participantCount = room.players.filter((_, i) => !room.observers?.[i]).length;
+  const observers = room.players.filter((_, i) => room.observers?.[i]);
   const [botLevel, setBotLevel] = useState<BotDifficulty>('normal');
   return (
     <div className="waiting-grid">
@@ -350,19 +409,21 @@ function WaitingRoom() {
           </h2>
           <span className="head-tags">
             <span className="tag">
-              {room.players.length} / {room.settings.maxPlayers}명
+              참가 {participantCount} / {room.settings.maxPlayers}명 · 관전 {observers.length}명
             </span>
             <button className="chip-btn" onClick={leave}>나가기</button>
           </span>
         </header>
-        {playing && <p className="notice">🎲 게임이 진행 중입니다. 이 방에서 기다리면 다음 게임부터 함께합니다.</p>}
+        {room.observers?.[room.you] ? <SpectatorNotice /> : playing && <p className="notice">🎲 게임이 진행 중입니다. 이 방에서 기다리면 다음 게임부터 함께합니다.</p>}
         {room.status === 'ended' && <p className="muted small">게임이 끝났습니다. 방장이 다시 시작할 수 있습니다.</p>}
         <SeatPreview room={room} isHost={isHost} onRemoveBot={removeBot} />
-        {isHost && !playing && room.players.length < room.settings.maxPlayers && (
+        {observers.length > 0 && <p className="spectator-list">👀 관전 중: {observers.join(', ')}</p>}
+        <HostControls />
+        {isHost && !playing && participantCount < room.settings.maxPlayers && (
           <div className="bot-row">
             <span className="small muted">빈자리에 AI</span>
             <div className="segmented">
-              {(['easy', 'normal', 'hard'] as BotDifficulty[]).map((d) => (
+              {(['easy', 'normal', 'hard', 'master'] as BotDifficulty[]).map((d) => (
                 <button key={d} className={botLevel === d ? 'on' : ''} onClick={() => setBotLevel(d)}>
                   {DIFFICULTY[d].label}
                 </button>
@@ -371,10 +432,10 @@ function WaitingRoom() {
             <button className="btn small-btn" onClick={() => addBot(botLevel)}>🤖 추가</button>
           </div>
         )}
-        <SettingsToggles value={room.settings} onChange={setSettings} disabled={!isHost || playing} minPlayers={room.players.length} />
+        <SettingsToggles value={room.settings} onChange={setSettings} disabled={!isHost || playing} minPlayers={participantCount} />
         {isHost && !playing ? (
-          <button className="btn primary big start-btn" disabled={room.players.length < 2} onClick={start}>
-            {room.status === 'ended' ? '다시 시작' : '게임 시작'} {room.players.length < 2 && '(2명 이상)'}
+          <button className="btn primary big start-btn" disabled={participantCount < 2} onClick={start}>
+            {room.status === 'ended' ? '다시 시작' : '게임 시작'} {participantCount < 2 && '(2명 이상)'}
           </button>
         ) : (
           !playing && <p className="muted small">방장이 시작하기를 기다리는 중…</p>
@@ -548,6 +609,7 @@ function Game({ active }: { active: boolean }) {
           <span className="spacer" />
           <button className="chip-btn" onClick={s.leave}>나가기</button>
         </div>
+        <HostControls />
         <div className="table-wrap">
           <div className="stage-slot">
           <MultiTable visual={v} names={s.names} turnSeat={s.turn?.seat ?? null} deadline={s.turn?.deadline || null} turnMs={s.turn?.ms ?? 30_000} hero={s.spectator ? null : 0} reactions={s.reactions} bubbles={s.bubbles} fit />
@@ -567,7 +629,7 @@ function Game({ active }: { active: boolean }) {
         </div>
         {s.spectator ? (
           <div className="action-bar center">
-            <span className="muted">👀 관전 중 — 이 게임이 끝나면 다음 게임부터 함께합니다</span>
+            <SpectatorNotice />
           </div>
         ) : (
           <StableBar mode="bottom">

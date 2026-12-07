@@ -1,0 +1,199 @@
+{
+  "seed": "multi10-pipeline-smoke-holdout-pilot-mixed",
+  "blocks": 2,
+  "opponent": "mixed",
+  "mode": "learned",
+  "version": "v2",
+  "responseModel": "rank",
+  "rolloutSamples": 0,
+  "rolloutWeight": 0.35,
+  "model": {
+    "entries": 23175,
+    "iterations": 170547,
+    "path": "data/multi10-pipeline-smoke/multi10-pipeline-smoke/incumbent.json.gz",
+    "sha256": "ac7681e44c114e0a9f13f1d7291474e8f4a3c82347f969fd103d9f13f23d26f4",
+    "version": 1,
+    "players": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "stackBB": 100,
+  "metric": "chip BB/100; 95% normal CI clustered by deal/seat-rotation block",
+  "rows": [
+    {
+      "players": 2,
+      "hands": 4,
+      "bb100": -200,
+      "ci95": [
+        -592,
+        192
+      ],
+      "decisions": 5,
+      "learned": 5,
+      "learnedRate": 1,
+      "meanDecisionMs": 3.6726,
+      "p95DecisionMs": 5.342100000000016,
+      "seconds": 0.031815300000000005,
+      "blockBB": [
+        0,
+        -4
+      ]
+    },
+    {
+      "players": 3,
+      "hands": 6,
+      "bb100": -741.6666666666666,
+      "ci95": [
+        -1966.6666666666665,
+        483.3333333333332
+      ],
+      "decisions": 17,
+      "learned": 8,
+      "learnedRate": 0.47058823529411764,
+      "meanDecisionMs": 2.164494117647056,
+      "p95DecisionMs": 3.9910999999999888,
+      "seconds": 0.059355799999999986,
+      "blockBB": [
+        -1.1666666666666667,
+        -13.666666666666666
+      ]
+    },
+    {
+      "players": 4,
+      "hands": 8,
+      "bb100": 103.125,
+      "ci95": [
+        -196.99999999999997,
+        403.25
+      ],
+      "decisions": 22,
+      "learned": 13,
+      "learnedRate": 0.5909090909090909,
+      "meanDecisionMs": 1.6599863636363688,
+      "p95DecisionMs": 2.1154000000000224,
+      "seconds": 0.04835140000000001,
+      "blockBB": [
+        2.5625,
+        -0.5
+      ]
+    },
+    {
+      "players": 5,
+      "hands": 10,
+      "bb100": 127.49999999999999,
+      "ci95": [
+        -240,
+        494.99999999999994
+      ],
+      "decisions": 19,
+      "learned": 10,
+      "learnedRate": 0.5263157894736842,
+      "meanDecisionMs": 2.8868578947368424,
+      "p95DecisionMs": 4.955800000000011,
+      "seconds": 0.08270920000000001,
+      "blockBB": [
+        3.15,
+        -0.6
+      ]
+    },
+    {
+      "players": 6,
+      "hands": 12,
+      "bb100": 1762.5,
+      "ci95": [
+        -1153,
+        4678
+      ],
+      "decisions": 22,
+      "learned": 15,
+      "learnedRate": 0.6818181818181818,
+      "meanDecisionMs": 2.1756318181818104,
+      "p95DecisionMs": 3.2146999999999935,
+      "seconds": 0.08700920000000002,
+      "blockBB": [
+        32.5,
+        2.75
+      ]
+    },
+    {
+      "players": 7,
+      "hands": 14,
+      "bb100": -716.0714285714286,
+      "ci95": [
+        -2098.5714285714284,
+        666.4285714285713
+      ],
+      "decisions": 31,
+      "learned": 0,
+      "learnedRate": 0,
+      "meanDecisionMs": 1.8804258064516115,
+      "p95DecisionMs": 2.725400000000036,
+      "seconds": 0.12557680000000004,
+      "blockBB": [
+        -14.214285714285714,
+        -0.10714285714285714
+      ]
+    },
+    {
+      "players": 8,
+      "hands": 16,
+      "bb100": 887.5,
+      "ci95": [
+        -741.75,
+        2516.75
+      ],
+      "decisions": 32,
+      "learned": 0,
+      "learnedRate": 0,
+      "meanDecisionMs": 2.024621875000001,
+      "p95DecisionMs": 3.3606999999999516,
+      "seconds": 0.1554112,
+      "blockBB": [
+        17.1875,
+        0.5625
+      ]
+    },
+    {
+      "players": 9,
+      "hands": 18,
+      "bb100": 1815.2777777777778,
+      "ci95": [
+        1415.1111111111113,
+        2215.4444444444443
+      ],
+      "decisions": 38,
+      "learned": 0,
+      "learnedRate": 0,
+      "meanDecisionMs": 2.081449999999991,
+      "p95DecisionMs": 3.3654000000000224,
+      "seconds": 0.21984709999999996,
+      "blockBB": [
+        20.194444444444443,
+        16.11111111111111
+      ]
+    },
+    {
+      "players": 10,
+      "hands": 20,
+      "bb100": -82.5,
+      "ci95": [
+        -293.19999999999993,
+        128.2
+      ],
+      "decisions": 52,
+      "learned": 0,
+      "learnedRate": 0,
+      "meanDecisionMs": 2.046646153846174,
+      "p95DecisionMs": 3.2002000000002226,
+      "seconds": 0.2513712,
+      "blockBB": [
+        -1.9,
+        0.25
+      ]
+    }
+  ]
+}

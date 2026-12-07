@@ -1,0 +1,68 @@
+{
+  "before": "results/multi-v1-validation-hard-all.json",
+  "after": "results/multi-v2-validation-hard-all.json",
+  "seed": "improve-validation-v1",
+  "opponent": "hard",
+  "rows": [
+    {
+      "players": 2,
+      "handsPerVersion": 2000,
+      "oldBB100": 130.225,
+      "newBB100": 130.225,
+      "improvementBB100": 0,
+      "pairedCI95": [
+        0,
+        0
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 3,
+      "handsPerVersion": 3000,
+      "oldBB100": 173.5533333333333,
+      "newBB100": 197.0449999999999,
+      "improvementBB100": 23.49166666666667,
+      "pairedCI95": [
+        5.110281488150617,
+        41.87305184518273
+      ],
+      "evidence": "improved"
+    },
+    {
+      "players": 4,
+      "handsPerVersion": 4000,
+      "oldBB100": 165.0925,
+      "newBB100": 168.98,
+      "improvementBB100": 3.8875,
+      "pairedCI95": [
+        -8.25002376219417,
+        16.02502376219417
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 5,
+      "handsPerVersion": 5000,
+      "oldBB100": 224.13499999999993,
+      "newBB100": 229.99999999999986,
+      "improvementBB100": 5.865000000000001,
+      "pairedCI95": [
+        -2.113234343642868,
+        13.843234343642868
+      ],
+      "evidence": "inconclusive"
+    },
+    {
+      "players": 6,
+      "handsPerVersion": 6000,
+      "oldBB100": 199.5800000000002,
+      "newBB100": 206.09666666666692,
+      "improvementBB100": 6.516666666666664,
+      "pairedCI95": [
+        -3.9959967854209757,
+        17.029330118754306
+      ],
+      "evidence": "inconclusive"
+    }
+  ]
+}

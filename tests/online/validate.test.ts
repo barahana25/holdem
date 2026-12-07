@@ -6,7 +6,15 @@ const S = JSON.stringify(DEFAULT_ROOM_SETTINGS);
 const S2 = JSON.stringify({ ...DEFAULT_ROOM_SETTINGS, showEquity: false });
 
 describe('서버 입력 검증 (외부 공개)', () => {
+  it('강퇴는 공개 참가자 ID만 받고 좌석 인덱스·토큰·잘못된 값은 거절한다', () => {
+    expect(parseClientMessage('{"type":"kick","memberId":"0123456789abcdef"}')).toEqual({ type: 'kick', memberId: '0123456789abcdef' });
+    for (const memberId of ['', 0, null, 'x'.repeat(16), 'a'.repeat(32), 'a'.repeat(17)]) {
+      expect(parseClientMessage(JSON.stringify({ type: 'kick', memberId }))).toBeNull();
+    }
+    expect(parseClientMessage('{"type":"kick","index":1}')).toBeNull();
+  });
   it('정상 메시지는 통과', () => {
+    expect(parseClientMessage('{"type":"addBot","difficulty":"master"}')).toEqual({ type: 'addBot', difficulty: 'master' });
     expect(parseClientMessage(`{"type":"create","name":"철수","settings":${S2}}`)).toEqual({ type: 'create', name: '철수', settings: { ...DEFAULT_ROOM_SETTINGS, showEquity: false }, title: '철수의 방', password: null });
     expect(parseClientMessage(`{"type":"create","name":"철수","title":" 금요일 홀덤 ","password":"0427","settings":${S}}`)).toMatchObject({ title: '금요일 홀덤', password: '0427' });
     expect(parseClientMessage('{"type":"rooms"}')).toEqual({ type: 'rooms' });

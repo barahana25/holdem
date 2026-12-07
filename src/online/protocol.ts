@@ -24,7 +24,7 @@ export const DONATE_INTERVAL_MS = 1_000;
 export const QUICK_CHATS = ['안녕하세요! 👋', '멋진 수입니다! 👏', '잘 치셨어요!', '운이 좋았네요 😅', '다음 핸드 가요!', '잠시만요 ⏳', '굿 게임! 🤝', '올인 가요 🔥'] as const;
 export const REACTIONS = ['👍', '😂', '😱', '🔥', '😭', '👏', '🤔', '😎'] as const;
 export type Reaction = (typeof REACTIONS)[number];
-export type BotDifficulty = 'easy' | 'normal' | 'hard';
+export type BotDifficulty = 'easy' | 'normal' | 'hard' | 'master';
 
 /** 방장이 정하고 방 전체에 똑같이 적용된다 (한 사람만 승률을 보면 불공평하므로) */
 /** 방 설정 (D-038 + D-042). 방장이 대기 중에 바꾸고 게임 내내 모두에게 똑같이 적용된다 */
@@ -66,6 +66,7 @@ export interface RoomSummary {
   title: string;
   host: string;
   players: number;
+  spectators?: number;
   max: number;
   status: 'waiting' | 'playing' | 'ended';
   locked: boolean;
@@ -88,9 +89,12 @@ export type ClientMessage =
   /** 방장: 빈자리에 AI 봇 */
   | { type: 'addBot'; difficulty: BotDifficulty }
   | { type: 'removeBot'; index: number }
+  /** 공개 참가자 ID. 좌석/배열 인덱스나 재접속 토큰이 아니다. */
+  | { type: 'kick'; memberId: string }
   /** password: 숫자 4자리, 없으면 공개 방 */
   | { type: 'create'; name: string; settings: RoomSettings; title: string; password: string | null }
   | { type: 'join'; roomId: string; name: string; password: string | null }
+  | { type: 'takeSeat' }
   /** 방장: 대기 중 설정 변경 */
   | { type: 'settings'; settings: RoomSettings }
   /** 방장: 게임 시작 (끝난 뒤에는 재대결) */
@@ -114,6 +118,9 @@ export type ServerMessage =
       you: number;
       host: number;
       players: string[];
+      /** 관전 전용 멤버. 빈자리에 참가를 요청하기 전에는 정원에 포함하지 않는다. */
+      observers?: boolean[];
+      memberIds: string[];
       seated: boolean[];
       /** 연결이 끊겨 돌아오기를 기다리는 중이면 false */
       connected: boolean[];
@@ -123,6 +130,7 @@ export type ServerMessage =
     }
   /** 참가 확인 + 다시 연결용 토큰 (이 탭에만 보관) */
   | { type: 'joined'; roomId: string; token: string }
+  | { type: 'kicked'; roomId: string }
   /** 로그인 결과 (null = 손님) */
   | { type: 'authed'; user: { id: number; name: string } | null }
   /**

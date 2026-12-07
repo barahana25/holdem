@@ -1,0 +1,11 @@
+{
+  "state": "verified",
+  "at": "2026-12-02T16:42:48.413Z",
+  "id": "multi-guarded-20261203",
+  "reports": 10,
+  "totalHands": 5120,
+  "holdoutHands": 0,
+  "gatePassed": false,
+  "publishedModelUnchanged": true,
+  "actualModelSHA256": null
+}

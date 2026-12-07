@@ -1,5 +1,5 @@
 @echo off
-rem Hold'em 외부 공개: 빌드 -> 서버(5300) -> Cloudflare 빠른 터널. 더블클릭으로 실행, 창을 닫으면 끊긴다.
+rem Hold'em 최초 실행/공개: 게이트웨이(5300) -> Cloudflare. 이후 배포는 npm run release + npm run deploy.
 chcp 65001 >nul
 cd /d "%~dp0"
 title Hold'em 서버

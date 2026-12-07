@@ -1,0 +1,254 @@
+{
+  "id": "multi-guarded-20261203",
+  "state": "completed",
+  "pid": 34176,
+  "published": "public/ai/multi-6max.json.gz",
+  "publicHash": "ac7681e44c114e0a9f13f1d7291474e8f4a3c82347f969fd103d9f13f23d26f4",
+  "promoted": false,
+  "development": [
+    {
+      "name": "prior-10",
+      "opponent": "hard",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 419.6614583333333,
+          "newBB100": 481.90104166666663,
+          "improvementBB100": 62.23958333333336,
+          "pairedCI95": [
+            -25.205201132529126,
+            149.68436779919585
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": -24.60937500000002,
+          "newBB100": -12.265625000000002,
+          "improvementBB100": 12.343749999999998,
+          "pairedCI95": [
+            -6.9223816663486115,
+            31.609881666348606
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "prior-25",
+      "opponent": "hard",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 419.6614583333333,
+          "newBB100": 418.4895833333333,
+          "improvementBB100": -1.1718749999999778,
+          "pairedCI95": [
+            -119.01155995108662,
+            116.66780995108668
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": -24.60937500000002,
+          "newBB100": -34.53124999999999,
+          "improvementBB100": -9.921874999999986,
+          "pairedCI95": [
+            -89.13529473820131,
+            69.29154473820134
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "expanded-10",
+      "opponent": "hard",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 419.6614583333333,
+          "newBB100": 528.7760416666667,
+          "improvementBB100": 109.11458333333334,
+          "pairedCI95": [
+            -78.9414965887168,
+            297.1706632553835
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": -24.60937500000002,
+          "newBB100": -1.9375000000000142,
+          "improvementBB100": 22.67187500000001,
+          "pairedCI95": [
+            -246.10460715977712,
+            291.4483571597771
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "expanded-25",
+      "opponent": "hard",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 419.6614583333333,
+          "newBB100": 530.8593750000001,
+          "improvementBB100": 111.1979166666667,
+          "pairedCI95": [
+            -75.44489912152231,
+            297.8407324548557
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": -24.60937500000002,
+          "newBB100": -4.750000000000007,
+          "improvementBB100": 19.85937500000001,
+          "pairedCI95": [
+            -246.47085021427978,
+            286.1896002142798
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "prior-10",
+      "opponent": "mixed",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 403.95833333333326,
+          "newBB100": 244.45312500000003,
+          "improvementBB100": -159.50520833333331,
+          "pairedCI95": [
+            -385.60664804620103,
+            66.5962313795344
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": 484.14062500000006,
+          "newBB100": 419.0625,
+          "improvementBB100": -65.07812500000001,
+          "pairedCI95": [
+            -186.61577937565676,
+            56.45952937565673
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "prior-25",
+      "opponent": "mixed",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 403.95833333333326,
+          "newBB100": 281.6927083333335,
+          "improvementBB100": -122.26562499999996,
+          "pairedCI95": [
+            -333.2587190756423,
+            88.72746907564239
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": 484.14062500000006,
+          "newBB100": 394.84375,
+          "improvementBB100": -89.29687500000003,
+          "pairedCI95": [
+            -237.063339459424,
+            58.46958945942393
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "expanded-10",
+      "opponent": "mixed",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 403.95833333333326,
+          "newBB100": 158.15104166666663,
+          "improvementBB100": -245.80729166666663,
+          "pairedCI95": [
+            -573.6556787081736,
+            82.04109537484027
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": 484.14062500000006,
+          "newBB100": 452.3125,
+          "improvementBB100": -31.828125000000007,
+          "pairedCI95": [
+            -147.34809617210658,
+            83.69184617210658
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    },
+    {
+      "name": "expanded-25",
+      "opponent": "mixed",
+      "rows": [
+        {
+          "players": 6,
+          "handsPerVersion": 192,
+          "oldBB100": 403.95833333333326,
+          "newBB100": 208.80208333333337,
+          "improvementBB100": -195.15625000000003,
+          "pairedCI95": [
+            -510.28881848162473,
+            119.9763184816247
+          ],
+          "evidence": "inconclusive"
+        },
+        {
+          "players": 10,
+          "handsPerVersion": 320,
+          "oldBB100": 484.14062500000006,
+          "newBB100": 473.0625,
+          "improvementBB100": -11.078125000000007,
+          "pairedCI95": [
+            -175.4171044891148,
+            153.2608544891148
+          ],
+          "evidence": "inconclusive"
+        }
+      ]
+    }
+  ],
+  "updatedAt": "2026-12-02T16:42:22.427Z",
+  "job": "dev-mixed-expanded-25",
+  "reason": "No guarded candidate improved in both development families",
+  "publicHashAfter": "ac7681e44c114e0a9f13f1d7291474e8f4a3c82347f969fd103d9f13f23d26f4"
+}

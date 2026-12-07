@@ -725,7 +725,7 @@ input[type='range'].volume:disabled { opacity: 0.4; }
   box-shadow: 0 6px 14px rgba(0,0,0,0.3); transition: border-color 0.15s, transform 0.15s;
 }
 .room-card:hover { border-color: rgba(232,195,106,0.45); transform: translateY(-1px); }
-.room-card.full { opacity: 0.6; }
+.room-card.full { border-style: dashed; }
 .room-card.playing { border-color: rgba(232,195,106,0.3); }
 .room-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .room-title { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -738,7 +738,8 @@ input[type='range'].volume:disabled { opacity: 0.4; }
 .seat-dot.host svg { border-radius: 50%; box-shadow: 0 0 0 2px var(--gold); }
 .room-badges { display: flex; flex-wrap: wrap; gap: 4px; }
 .rbadge { font-size: 11.5px; color: var(--text-2); background: rgba(0,0,0,0.3); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.room-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+.room-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+.room-card-foot .btn { min-height: 44px; }
 .room-count { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn.small-btn { padding: 6px 12px; font-size: 13px; }
 .pw-form { display: flex; gap: 6px; }
@@ -768,14 +769,52 @@ input[type='range'].volume:disabled { opacity: 0.4; }
 
 /* ── D-040: 계정·채팅·반응·예약·봇·업적·공유 ── */
 .account-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
-.account-box.form { flex-direction: column; align-items: stretch; gap: 6px; }
-.account-fields { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.account-fields input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; min-width: 0; flex: 1 1 140px; }
+.account-box.form { flex-direction: column; align-items: stretch; gap: 18px; }
+.identity-heading h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+.identity-heading p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.65; }
+.lobby-hero > .identity-heading { margin-bottom: 20px; }
+.identity-field { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
+.identity-field > label { font-size: 15px; font-weight: 700; color: var(--text); }
+.field-optional { font-size: 12px; font-weight: 400; color: var(--text-2); margin-left: 6px; }
+.field-help { color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.identity-field input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 12px 14px; border: 1px solid #62796c; border-radius: 10px; background: #1d2c24; color: var(--text); font: inherit; font-size: 16px; }
+.identity-field input::placeholder { color: #aebcb2; opacity: 1; }
+.identity-field input:focus-visible, .password-control button:focus-visible, .account-modes button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.nickname-field { flex: 1 1 320px; max-width: 520px; }
+.lobby-name { margin-bottom: 22px; align-items: flex-start; }
+.lobby-name > .tag { margin-top: 4px; }
+.account-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.account-modes { display: flex; gap: 6px; align-self: flex-start; padding: 4px; border: 1px solid #45594c; border-radius: 12px; background: #0d1610; }
+.account-modes button { min-height: 44px; min-width: 100px; padding: 10px 18px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
+.account-modes button.on { background: #334a3a; color: #fff; border-color: #799c80; font-weight: 700; }
+.password-control { display: flex; align-items: stretch; border: 1px solid #62796c; border-radius: 10px; background: #1d2c24; }
+.password-control input { flex: 1; border: 0; background: transparent; }
+.password-control button { flex: none; align-self: center; min-height: 44px; padding: 8px 12px; margin-right: 2px; border: 0; border-radius: 8px; background: transparent; color: var(--gold); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.account-submit { align-self: flex-start; min-height: 48px; min-width: 180px; font-size: 16px; }
+.account-error { margin: 0; padding: 12px 14px; border: 1px solid #a35f5f; border-radius: 10px; color: #ffd0d0; background: #381e1e; line-height: 1.5; }
+.spectator-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--text-2); line-height: 1.6; font-size: 14px; }
+.spectator-notice .btn { min-height: 44px; }
+.spectator-list { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .account-fields { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .account-submit, .account-modes { width: 100%; }
+  .account-modes { box-sizing: border-box; }
+  .account-modes button { flex: 1; min-width: 0; }
+  .nickname-field { max-width: none; }
+  .room-card-foot .pw-form { flex-wrap: wrap; }
+}
 .waiting-grid { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 340px); gap: 16px; align-items: start; }
 .member.offline { opacity: 0.55; border-style: dashed; }
 .x-btn { background: none; border: 0; color: var(--muted); cursor: pointer; margin-left: 4px; padding: 0 2px; }
 .x-btn:hover { color: var(--text); }
 .bot-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.host-controls { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; }
+.host-controls summary { cursor: pointer; font-weight: 600; }
+.host-member { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+.host-member-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kick-confirm { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.12); font-size: 13px; }
+.kick-confirm p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.kick-confirm button + button { margin-left: 8px; }
 .chat-panel { display: flex; flex-direction: column; gap: 8px; }
 .chat-log { max-height: 240px; min-height: 90px; overflow-y: auto; font-size: 15.5px; line-height: 1.4; display: flex; flex-direction: column; gap: 5px; }
 .chat-line { background: var(--panel-2); border-radius: 10px; padding: 5px 10px; overflow-wrap: anywhere; }

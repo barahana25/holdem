@@ -114,10 +114,26 @@ describe('온라인 방 (2~10명)', () => {
     void clock;
   });
 
-  it('11번째 참가는 거절', () => {
+  it('정원이 찬 방의 11번째 입장은 관전이며 게임 좌석은 10개를 유지한다', () => {
     const full = new Room('F', SETTINGS, fakeClock());
-    for (let i = 0; i < 10; i++) full.join(fake(`x${i}`));
-    expect(full.join(fake('x10'))).toMatch(/꽉 찼/);
+    const players = Array.from({ length: 10 }, (_, i) => fake(`x${i}`));
+    for (const p of players) full.join(p);
+    const watcher = fake('watcher');
+    expect(full.join(watcher)).toBe(10);
+    expect(full.summary()).toMatchObject({ players: 10, spectators: 1, max: 10 });
+    expect(watcher.last('room')!.observers?.[10]).toBe(true);
+    full.start(players[0]!);
+    expect(full.match!.n).toBe(10);
+    expect(watcher.last('matchStart')).toMatchObject({ spectator: true, names: players.map((p) => p.name) });
+    expect(watcher.view()).toBeNull();
+    const holes = watcher.events().filter((e) => e.t === 'hole');
+    expect(holes).toHaveLength(20);
+    for (const event of holes) if (event.t === 'hole') expect(event.card).toBe(HIDDEN_CARD);
+    const before = JSON.stringify(full.match);
+    full.act(watcher, { type: 'allin' });
+    full.show(watcher);
+    full.donate(watcher, 0, 100);
+    expect(JSON.stringify(full.match)).toBe(before);
   });
 
   it('비밀번호 방: 만든 사람은 그냥, 다른 사람은 4자리가 맞아야 하고, 1분에 5번 틀리면 막힌다', () => {
@@ -375,6 +391,67 @@ describe('방 설정 (D-042)', () => {
 });
 
 describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
+  it('정원 초과 관전자는 비밀번호를 확인하고 게임 중 재접속·서버 복구 후에도 관전한다', () => {
+    const clock = fakeClock();
+    const room = new Room('WATCH', { ...SETTINGS, maxPlayers: 2 }, clock, () => 's', '잠긴 방', '1234');
+    const host = fake('host'), other = fake('other'), watch = fake('watch');
+    room.join(host); room.join(other, '1234'); room.start(host);
+    expect(room.join(watch, '0000')).toContain('비밀번호');
+    expect(room.join(watch, '1234')).toBe(2);
+    const token = watch.last('joined')!.token;
+    expect(watch.last('matchStart')!.spectator).toBe(true);
+    room.disconnect(watch);
+    const back = fake('back');
+    expect(room.resume(token, back)).toBe(true);
+    expect(back.last('room')!.observers?.[2]).toBe(true);
+    expect(back.view()).toBeNull();
+    const restored = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), fakeClock(), () => 'new');
+    const again = fake('again');
+    expect(restored.resume(token, again)).toBe(true);
+    expect(restored.summary()).toMatchObject({ players: 2, spectators: 1 });
+    expect(again.last('matchStart')!.spectator).toBe(true);
+    expect(again.events().filter((e) => e.t === 'hole').every((e) => e.t === 'hole' && e.card === HIDDEN_CARD)).toBe(true);
+    restored.kick(again, again.last('room')!.memberIds[0]!);
+    expect(again.last('error')!.message).toContain('방장');
+  });
+
+  it('관전자는 빈자리로 직접 참가하며 관전 인원이 설정·봇 정원을 늘리지 않는다', () => {
+    const room = new Room('WATCH', { ...SETTINGS, maxPlayers: 2 }, fakeClock(), () => 's');
+    const host = fake('host'), other = fake('other'), watch = fake('watch'), watch2 = fake('watch2');
+    room.join(host); room.join(other); room.join(watch); room.join(watch2);
+    room.takeSeat(watch);
+    expect(watch.last('error')!.message).toContain('빈자리');
+    room.leave(other);
+    room.setSettings(host, { ...SETTINGS, maxPlayers: 2 });
+    expect(room.settings.maxPlayers).toBe(2);
+    room.addBot(host, 'easy');
+    expect(room.summary()).toMatchObject({ players: 2, spectators: 2 });
+    room.removeBot(host, host.last('room')!.bots.findIndex(Boolean));
+    room.takeSeat(watch);
+    expect(room.summary()).toMatchObject({ players: 2, spectators: 1 });
+    room.start(host);
+    expect(room.match!.n).toBe(2);
+    expect(watch.last('matchStart')!.spectator).not.toBe(true);
+    expect(watch2.last('matchStart')!.spectator).toBe(true);
+    room.kick(host, host.last('room')!.memberIds[2]!);
+    expect(watch2.last('kicked')).toBeDefined();
+    expect(room.summary().spectators).toBe(0);
+  });
+
+  it('게임 중 빈자리를 신청해도 현재 게임의 카드나 행동 권한을 받지 않는다', () => {
+    const { room, cs } = setup(3, { ...SETTINGS, maxPlayers: 3 });
+    const watch = fake('watch'); room.join(watch);
+    room.leave(cs[2]!);
+    room.takeSeat(watch);
+    expect(watch.last('room')!.observers?.at(-1)).toBe(false);
+    expect(watch.last('room')!.seated.at(-1)).toBe(false);
+    expect(watch.last('matchStart')!.spectator).toBe(true);
+    const before = JSON.stringify(room.match);
+    room.act(watch, { type: 'allin' });
+    expect(JSON.stringify(room.match)).toBe(before);
+    expect(room.summary().players).toBe(3);
+  });
+
   it('끊겨도 60초 안에 같은 토큰으로 돌아오면 같은 자리와 카드로 이어진다', () => {
     const { room, cs, clock } = setup(3);
     const token = cs[1]!.last('joined')!.token;
@@ -499,6 +576,31 @@ describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
     expect(result!.order.every((x) => x === 'me' || x === 'other')).toBe(true);
   });
 
+  it('최강 봇 9명: 6인에서 10인으로 확장하고 진행·복구한다', () => {
+    const clock = fakeClock();
+    const room = new Room('MASTER', SETTINGS, clock, () => 'master-room');
+    const me = fake('me');
+    room.join(me);
+    room.setSettings(me, { ...SETTINGS, maxPlayers: 6 });
+    for (let i = 0; i < 5; i++) room.addBot(me, 'master');
+    expect(room.snapshot().members.filter((m) => m.bot?.difficulty === 'master')).toHaveLength(5);
+    room.setSettings(me, { ...SETTINGS, maxPlayers: 10 });
+    expect(room.settings.maxPlayers).toBe(10);
+    for (let i = 0; i < 4; i++) room.addBot(me, 'master');
+    expect(room.snapshot().members).toHaveLength(10);
+    room.start(me);
+    for (let i = 0; i < 1000 && !room.match!.hand!.result; i++) {
+      if (room.match!.hand!.toAct === 0) {
+        const v = me.view();
+        if (v?.legal) room.act(me, { type: v.legal.canCheck ? 'check' : 'call' });
+        else clock.advance(100);
+      } else clock.advance(100);
+    }
+    expect(room.match!.hand!.result).not.toBeNull();
+    const restored = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), fakeClock(), () => 'restore');
+    expect(restored.snapshot().members.filter((m) => m.bot?.difficulty === 'master')).toHaveLength(9);
+  });
+
   it('봇만 남으면 방은 비었다', () => {
     const room = new Room('E', SETTINGS, fakeClock());
     const me = fake('me');
@@ -507,6 +609,103 @@ describe('다시 연결·관전·채팅·보여주기·봇 (D-040)', () => {
     expect(room.empty).toBe(false);
     room.leave(me);
     expect(room.empty).toBe(true);
+  });
+});
+
+describe('방장 강퇴', () => {
+  function waiting() {
+    const clock = fakeClock();
+    const room = new Room('KICK1', SETTINGS, clock, () => 'kick-seed');
+    const cs = [fake('방장'), fake('같은이름'), fake('같은이름')];
+    cs.forEach((c) => room.join(c));
+    return { room, cs, clock };
+  }
+
+  it('방장만 가능하며 자신을 강퇴할 수 없고 공개 ID와 비밀 토큰은 다르다', () => {
+    const { room, cs } = waiting();
+    const [host, a, b] = cs as [Fake, Fake, Fake];
+    const ids = host.last('room')!.memberIds;
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.every((id) => /^[0-9a-f]{16}$/.test(id))).toBe(true);
+    expect(JSON.stringify(host.last('room'))).not.toContain(a.last('joined')!.token);
+    room.kick(a, ids[2]!);
+    expect(a.last('error')?.message).toMatch(/방장만/);
+    room.kick(host, ids[0]!);
+    expect(host.last('error')?.message).toMatch(/자신/);
+    expect(room.snapshot().members).toHaveLength(3);
+    expect(b.last('kicked')).toBeUndefined();
+  });
+
+  it('목록이 이동해도 지정한 ID만 강퇴하고 재접속 토큰을 무효화한다', () => {
+    const { room, cs } = waiting();
+    const [host, a, b] = cs as [Fake, Fake, Fake];
+    const id = host.last('room')!.memberIds[2]!;
+    const token = b.last('joined')!.token;
+    room.leave(a);
+    room.kick(host, id);
+    expect(b.last('kicked')).toEqual({ type: 'kicked', roomId: 'KICK1' });
+    expect(host.last('room')!.players).toEqual(['방장']);
+    expect(room.resume(token, fake('재접속'))).toBe(false);
+    room.join(b); // 강퇴는 영구 차단이 아니다
+    expect(host.last('room')!.memberIds[1]).not.toBe(id);
+    room.kick(host, id);
+    expect(host.last('error')?.message).toMatch(/이미/);
+    expect(room.snapshot().members).toHaveLength(2);
+  });
+
+  it('게임 중 현재 차례의 참가자를 퇴장시키고 남은 핸드를 계속 진행한다', () => {
+    const { room, cs } = setup(3);
+    if (room.match!.hand!.toAct === 0) room.act(cs[0]!, { type: 'call' });
+    const seat = room.match!.hand!.toAct!;
+    expect(seat).not.toBe(0);
+    const id = cs[0]!.last('room')!.memberIds[seat]!;
+    room.kick(cs[0]!, id);
+    expect(cs[seat]!.last('kicked')).toBeDefined();
+    expect(room.match!.left[seat]).toBe(true);
+    expect(room.match!.hand!.folded[seat]).toBe(true);
+    expect(room.match!.hand!.toAct).not.toBe(seat);
+    playOut(room, cs);
+    expect(room.match!.hand!.result).not.toBeNull();
+  });
+
+  it('헤즈업 상대를 강퇴하면 게임이 정상 종료되고 관전 강퇴는 패 상태를 바꾸지 않는다', () => {
+    const { room, cs } = setup(2);
+    const watcher = fake('관전자');
+    room.join(watcher);
+    const before = JSON.stringify(room.match);
+    room.kick(cs[0]!, cs[0]!.last('room')!.memberIds[2]!);
+    expect(watcher.last('kicked')).toBeDefined();
+    expect(JSON.stringify(room.match)).toBe(before);
+    room.kick(cs[0]!, cs[0]!.last('room')!.memberIds[1]!);
+    expect(room.status).toBe('ended');
+    expect(room.match!.winner).toBe(0);
+  });
+
+  it('연결이 끊긴 참가자를 강퇴하면 유예 타이머와 복구에서도 제거된다', () => {
+    const { room, cs, clock } = waiting();
+    const token = cs[1]!.last('joined')!.token;
+    const id = cs[0]!.last('room')!.memberIds[1]!;
+    room.disconnect(cs[1]!);
+    room.kick(cs[0]!, id);
+    clock.advance(RECONNECT_GRACE_MS + 1);
+    expect(room.snapshot().members).toHaveLength(2);
+    const restored = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), fakeClock());
+    expect(restored.resume(token, fake('복구'))).toBe(false);
+    expect(restored.snapshot().members.map((m) => m.id)).toEqual(room.snapshot().members.map((m) => m.id));
+    const legacy = room.snapshot();
+    legacy.members.forEach((m) => delete m.id);
+    expect(Room.restore(legacy, fakeClock()).snapshot().members.every((m) => /^[0-9a-f]{16}$/.test(m.id!))).toBe(true);
+  });
+
+  it('방장 승계 뒤에는 새 방장만 강퇴할 수 있으며 AI도 강퇴할 수 있다', () => {
+    const { room, cs } = waiting();
+    room.addBot(cs[0]!, 'easy');
+    const botId = cs[0]!.last('room')!.memberIds[3]!;
+    room.leave(cs[0]!);
+    room.kick(cs[0]!, botId);
+    expect(cs[0]!.last('error')?.message).toMatch(/방장만/);
+    room.kick(cs[1]!, botId);
+    expect(room.snapshot().members.some((m) => m.bot)).toBe(false);
   });
 });
 

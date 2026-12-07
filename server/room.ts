@@ -48,6 +48,8 @@ export interface Client {
 
 /** 방 안의 한 사람(또는 봇) */
 interface Member {
+  id: string;
+  spectatorOnly: boolean;
   client: Client;
   /** 다시 연결용 토큰 (사람만) */
   token: string;
@@ -94,7 +96,7 @@ export interface RoomSnapshot {
   host: number;
   status: 'waiting' | 'playing' | 'ended';
   matchId: string;
-  members: { name: string; userId: number | null; token: string; bot: { difficulty: BotDifficulty; seed: string } | null; autoMuck: boolean }[];
+  members: { id?: string; spectatorOnly?: boolean; name: string; userId: number | null; token: string; bot: { difficulty: BotDifficulty; seed: string } | null; autoMuck: boolean }[];
   /** 좌석 → 멤버 번호 (나간 자리는 -1) */
   seats: number[];
   names: string[];
@@ -168,12 +170,15 @@ export class Room {
     return this.password !== null;
   }
 
+  private participants(): Member[] { return this.members.filter((m) => !m.spectatorOnly); }
+
   summary(): RoomSummary {
     return {
       id: this.id,
       title: this.title,
       host: this.members[this.host]?.client.name ?? '',
-      players: this.members.length,
+      players: this.participants().length,
+      spectators: this.members.filter((m) => m.spectatorOnly).length,
       max: this.settings.maxPlayers,
       status: this.status,
       locked: this.locked,
@@ -195,7 +200,7 @@ export class Room {
     const connected = this.members.map((m) => m.connected);
     const bots = this.members.map((m) => m.bot !== null);
     this.members.forEach((m, i) =>
-      m.client.send({ type: 'room', roomId: this.id, title: this.title, locked: this.locked, you: i, host: this.host, players, seated, connected, bots, status: this.status, settings: this.settings }),
+      m.client.send({ type: 'room', roomId: this.id, title: this.title, locked: this.locked, you: i, host: this.host, players, observers: this.members.map((x) => x.spectatorOnly), memberIds: this.members.map((x) => x.id), seated, connected, bots, status: this.status, settings: this.settings }),
     );
     this.onChange();
     this.onDirty();
@@ -213,7 +218,8 @@ export class Room {
    * 게임 중에도 들어올 수 있다 — 관전하며 기다리다 다음 게임부터 함께한다.
    */
   join(client: Client, password: string | null = null): number | string {
-    if (this.members.length >= this.settings.maxPlayers) return `방이 꽉 찼습니다 (최대 ${this.settings.maxPlayers}명)`;
+    const spectatorOnly = this.participants().length >= this.settings.maxPlayers;
+    if (spectatorOnly && !this.settings.allowSpectators) return `방이 꽉 찼습니다 (최대 ${this.settings.maxPlayers}명, 관전 불가)`;
     if (this.status === 'playing' && !this.settings.allowSpectators) return '이 방은 게임 중 입장(관전)을 막아 두었습니다. 게임이 끝나면 들어올 수 있습니다';
     if (client.userId != null && this.members.some((m) => !m.bot && m.client.userId === client.userId))
       return '이 계정은 이미 이 방에 있습니다 (한 계정은 한 자리만, 끊긴 자리는 60초 뒤 비워집니다)';
@@ -232,7 +238,7 @@ export class Room {
         return password === null ? '비밀번호가 필요한 방입니다' : '비밀번호가 틀렸습니다';
       }
     }
-    const m: Member = { client, token: randomBytes(16).toString('hex'), connected: true, graceTimer: null, bot: null, botSpec: null, autoMuck: true, lastChat: 0, lastDonate: 0 };
+    const m: Member = { id: randomBytes(8).toString('hex'), spectatorOnly, client, token: randomBytes(16).toString('hex'), connected: true, graceTimer: null, bot: null, botSpec: null, autoMuck: true, lastChat: 0, lastDonate: 0 };
     this.members.push(m);
     this.fixHost();
     client.send({ type: 'joined', roomId: this.id, token: m.token });
@@ -317,10 +323,18 @@ export class Room {
 
   // ── 대기실 ──
 
+  takeSeat(client: Client): void {
+    const m = this.memberOf(client);
+    if (!m || !m.spectatorOnly) return;
+    if (this.participants().length >= this.settings.maxPlayers) return client.send({ type: 'error', message: '아직 빈자리가 없습니다' });
+    m.spectatorOnly = false;
+    this.broadcastRoom(); // During a match this reserves a place in the next game.
+  }
+
   setSettings(client: Client, settings: RoomSettings): void {
     if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 바꿀 수 있습니다' });
     if (this.status === 'playing') return client.send({ type: 'error', message: '게임 중에는 바꿀 수 없습니다' });
-    if (settings.maxPlayers < this.members.length) return client.send({ type: 'error', message: `지금 ${this.members.length}명이 있어 최대 인원을 그보다 줄일 수 없습니다` });
+    if (settings.maxPlayers < this.participants().length) return client.send({ type: 'error', message: `지금 ${this.participants().length}명이 있어 최대 인원을 그보다 줄일 수 없습니다` });
     this.settings = settings;
     this.broadcastRoom();
   }
@@ -328,11 +342,11 @@ export class Room {
   addBot(client: Client, difficulty: BotDifficulty): void {
     if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 AI를 넣을 수 있습니다' });
     if (this.status === 'playing') return client.send({ type: 'error', message: '게임 중에는 넣을 수 없습니다' });
-    if (this.members.length >= this.settings.maxPlayers) return client.send({ type: 'error', message: '자리가 없습니다' });
+    if (this.participants().length >= this.settings.maxPlayers) return client.send({ type: 'error', message: '자리가 없습니다' });
     const k = ++this.botCount;
     const name = `🤖 ${DIFFICULTY[difficulty].label} ${k}`;
     const seed = `${this.seedFor()}/bot/${k}`;
-    this.members.push({ client: { name, send: () => {} }, token: '', connected: true, graceTimer: null, bot: createMultiAI(difficulty, seed), botSpec: { difficulty, seed }, autoMuck: true, lastChat: 0, lastDonate: 0 });
+    this.members.push({ id: randomBytes(8).toString('hex'), spectatorOnly: false, client: { name, send: () => {} }, token: '', connected: true, graceTimer: null, bot: createMultiAI(difficulty, seed), botSpec: { difficulty, seed }, autoMuck: true, lastChat: 0, lastDonate: 0 });
     this.broadcastRoom();
   }
 
@@ -342,6 +356,19 @@ export class Room {
     this.members.splice(index, 1);
     if (this.host > index) this.host--;
     this.broadcastRoom();
+  }
+
+  /** 방장만 가능. 안정적인 ID로 찾아 목록 변경 후 엉뚱한 사람을 내보내지 않는다. */
+  kick(client: Client, memberId: string): void {
+    const host = this.members[this.host];
+    if (!host || host.client !== client) return client.send({ type: 'error', message: '방장만 강퇴할 수 있습니다' });
+    const target = this.members.find((m) => m.id === memberId);
+    if (!target) return client.send({ type: 'error', message: '이미 방을 나간 참가자입니다' });
+    if (target === host) return client.send({ type: 'error', message: '자신을 강퇴할 수 없습니다' });
+    const removed = target.client;
+    // leave clears reconnect/turn timers, removes the token and handles in-game folds.
+    this.leave(removed);
+    removed.send({ type: 'kicked', roomId: this.id });
   }
 
   setPrefs(client: Client, autoMuck: boolean): void {
@@ -386,19 +413,20 @@ export class Room {
   start(client: Client): void {
     if (this.members[this.host]?.client !== client) return client.send({ type: 'error', message: '방장만 시작할 수 있습니다' });
     if (this.status === 'playing') return;
-    if (this.members.length < 2) return client.send({ type: 'error', message: '2명 이상이 있어야 합니다' });
+    const participants = this.participants();
+    if (participants.length < 2) return client.send({ type: 'error', message: '2명 이상이 있어야 합니다' });
     const seed = this.seedFor();
-    const n = this.members.length;
+    const n = participants.length;
     this.match = createMultiMatch(this.matchConfig(), seed, n);
     // 시드를 알면 엔진 코드로 덱 전체를 재현할 수 있으므로 서버 밖으로 내보내지 않는다 — matchId는 시드와 무관한 값
     this.matchId = `online-${this.id}-${randomBytes(8).toString('hex')}`;
-    this.seats = this.members.slice();
-    this.names = this.members.map((m) => m.client.name);
+    this.seats = participants.slice();
+    this.names = participants.map((m) => m.client.name);
     this.status = 'playing';
     this.handCounter = 0;
     this.outOrder = [];
     this.gifted = false;
-    this.minRatio = new Map(this.members.map((m) => [m.client, 1]));
+    this.minRatio = new Map(participants.map((m) => [m.client, 1]));
     this.broadcastRoom();
     this.seats.forEach((m, s) =>
       m?.client.send({
@@ -410,6 +438,7 @@ export class Room {
         settings: this.settings,
       }),
     );
+    for (const m of this.spectators()) this.sendSnapshot(m);
     this.beginHand();
   }
 
@@ -446,7 +475,7 @@ export class Room {
       host: this.host,
       status: this.status,
       matchId: this.matchId,
-      members: this.members.map((m) => ({ name: m.client.name, userId: m.client.userId ?? null, token: m.token, bot: m.botSpec, autoMuck: m.autoMuck })),
+      members: this.members.map((m) => ({ id: m.id, spectatorOnly: m.spectatorOnly, name: m.client.name, userId: m.client.userId ?? null, token: m.token, bot: m.botSpec, autoMuck: m.autoMuck })),
       seats: this.seats.map((x) => (x ? this.members.indexOf(x) : -1)),
       names: this.names.slice(),
       match: this.match,
@@ -472,7 +501,7 @@ export class Room {
     r.members = snap.members.map((m) => {
       const client: Client = { name: m.name, userId: m.userId, send: () => {} };
       const bot = m.bot ? createMultiAI(m.bot.difficulty, m.bot.seed) : null;
-      return { client, token: m.token, connected: bot !== null, graceTimer: null, bot, botSpec: m.bot, autoMuck: m.autoMuck, lastChat: 0, lastDonate: 0 };
+      return { id: m.id ?? randomBytes(8).toString('hex'), spectatorOnly: m.spectatorOnly ?? false, client, token: m.token, connected: bot !== null, graceTimer: null, bot, botSpec: m.bot, autoMuck: m.autoMuck, lastChat: 0, lastDonate: 0 };
     });
     r.host = Math.min(snap.host, Math.max(0, r.members.length - 1));
     r.status = snap.status;

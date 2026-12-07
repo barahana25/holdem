@@ -31,6 +31,8 @@ export interface RoomState {
   you: number;
   host: number;
   players: string[];
+  observers?: boolean[];
+  memberIds: string[];
   status: 'waiting' | 'playing' | 'ended';
   settings: RoomSettings;
 }
@@ -89,6 +91,7 @@ interface OnlineStore {
   openLobby(): Promise<void>;
   create(name: string, settings: RoomSettings, title: string, password: string | null): void;
   join(roomId: string, name: string, password: string | null): void;
+  takeSeat(): void;
   setSettings(settings: RoomSettings): void;
   start(): void;
   act(action: Action): void;
@@ -102,6 +105,7 @@ interface OnlineStore {
   setAutoMuck(on: boolean): void;
   addBot(difficulty: BotDifficulty): void;
   removeBot(index: number): void;
+  kick(memberId: string): void;
   /** 로그인·로그아웃 뒤 서버 인증을 다시 */
   reauth(): void;
   leave(): void;
@@ -247,7 +251,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
         set({
           room: {
             roomId: msg.roomId, title: msg.title, locked: msg.locked, seated: msg.seated, connected: msg.connected, bots: msg.bots,
-            you: msg.you, host: msg.host, players: msg.players, status: msg.status, settings: msg.settings,
+            you: msg.you, host: msg.host, players: msg.players, observers: msg.observers, memberIds: msg.memberIds, status: msg.status, settings: msg.settings,
           },
           error: null,
         });
@@ -331,6 +335,12 @@ export const useOnline = create<OnlineStore>()((set, get) => {
       case 'playerLeft':
         set({ notice: `${msg.name} 님이 나갔습니다` });
         return;
+      case 'kicked':
+        if (get().room?.roomId !== msg.roomId) return;
+        clearRoom();
+        set({ error: '방장에 의해 강퇴되었습니다.' });
+        client?.send({ type: 'rooms' });
+        return;
       case 'error':
         if (msg.message === '이어갈 방이 없습니다') {
           saveResume(null);
@@ -341,6 +351,19 @@ export const useOnline = create<OnlineStore>()((set, get) => {
         set({ error: msg.message });
         return;
     }
+  }
+
+  function clearRoom() {
+    finishMatchRecord('abandoned');
+    matchRecord = null;
+    saveResume(null);
+    generation++;
+    queue.length = 0;
+    pumping = false;
+    handDone = false;
+    matchDone = false;
+    set({ room: null, names: [], matchSettings: null, phase: 'lobby', view: null, turn: null, notice: null, error: null,
+      spectator: false, chat: [], preAction: null, reactions: {}, bubbles: {}, shownSelf: false, visual: initialMultiVisual(2) });
   }
 
   /** 연결 직후·다시 연결된 직후: 인증 → (이어갈 방이 있으면) resume, 아니면 방 목록 */
@@ -411,6 +434,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
       set({ error: null, chat: [] });
       client?.send({ type: 'create', name, settings, title, password });
     },
+    takeSeat() { client?.send({ type: 'takeSeat' }); },
     join(roomId, name, password) {
       set({ error: null, chat: [] });
       client?.send({ type: 'join', roomId, name, password });
@@ -438,6 +462,7 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     },
     addBot: (difficulty) => client?.send({ type: 'addBot', difficulty }),
     removeBot: (index) => client?.send({ type: 'removeBot', index }),
+    kick: (memberId) => client?.send({ type: 'kick', memberId }),
     reauth() {
       const token = useAccount.getState().token;
       if (token) client?.send({ type: 'auth', token });
@@ -446,13 +471,8 @@ export const useOnline = create<OnlineStore>()((set, get) => {
     /** 방에서 나와 로비(방 목록)로. 연결은 유지한다 */
     leave() {
       if (!client) return;
-      finishMatchRecord('abandoned');
-      saveResume(null);
       client.send({ type: 'leave' });
-      generation++;
-      queue.length = 0;
-      pumping = false;
-      set({ room: null, names: [], matchSettings: null, phase: 'lobby', view: null, turn: null, notice: null, spectator: false, chat: [], preAction: null, visual: initialMultiVisual(2) });
+      clearRoom();
     },
   };
 });

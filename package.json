@@ -14,7 +14,15 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.engine.json && tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
     "bench": "tsx bench/run-all.ts",
-    "share": "node scripts/share.mjs"
+    "train:multi": "tsx scripts/multi/train.ts",
+    "arena:multi": "tsx scripts/multi/arena.ts",
+    "compare:multi": "tsx scripts/multi/compare.ts",
+    "pilot:multi": "tsx scripts/multi/pilot.ts",
+    "share": "node scripts/share-gateway.mjs",
+    "release": "node scripts/release.mjs",
+    "gateway": "node --import tsx scripts/gateway.ts",
+    "deploy": "node scripts/deploy.mjs",
+    "test:deploy": "node --import tsx scripts/gateway-smoke.ts"
   },
   "dependencies": {
     "dexie": "^4.4.7",

@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-03",
+  "timezone": "Asia/Seoul",
+  "localDeployment": "PASS",
+  "port": 5300,
+  "release": "gateway-live-r3-20261203",
+  "gatewayPidBeforeAndAfterDeploy": 57676,
+  "retiredWorkerPid": 79032,
+  "activeWorkerPidAtVerification": 83484,
+  "readyz": true,
+  "unitTestsPassed": 277,
+  "typecheck": "PASS",
+  "realPokerIntegration": "PASS",
+  "integrationUnexpectedClientCloses": 0,
+  "integrationPlayersTested": [2, 6, 10],
+  "actionDuringDeploymentAppliedOnce": true,
+  "privateCardsAndFullRoomSpectators": "PASS",
+  "oldRoomReconnectAndCombinedLobby": "PASS",
+  "failedCrossWorkerJoinRetainsCurrentRoom": "PASS",
+  "sameSocketNewRoomAndSafeRetirement": "PASS",
+  "retainedAssetsAndRollback": "PASS",
+  "importedCounts": { "users": 6, "sessions": 6, "stats": 6, "achievements": 19, "shares": 0 },
+  "legacyDatabasePreserved": true,
+  "legacy5300WasAlreadyStoppedBeforeMigration": true,
+  "existing5301Untouched": true,
+  "cloudflare": "NOT_STARTED: automatic approval review rejected launch (blocked by policy); manual launch required",
+  "limitations": [
+    "Existing rooms retain their original worker, including subsequent games in that room",
+    "No live hand-state migration or durable command replay",
+    "Gateway/host/Cloudflare failure is not covered by the planned worker deployment guarantee",
+    "Cloudflare path was not integration tested"
+  ]
+}

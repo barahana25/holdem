@@ -1,0 +1,20 @@
+{
+  "before": "results/multi-v1-dev-hard-6.json",
+  "after": "results/multi-v2-range-dev-hard-6.json",
+  "seed": "improve-dev-v1",
+  "opponent": "hard",
+  "rows": [
+    {
+      "players": 6,
+      "handsPerVersion": 3000,
+      "oldBB100": 131.6833333333333,
+      "newBB100": 151.66666666666669,
+      "improvementBB100": 19.983333333333334,
+      "pairedCI95": [
+        3.1685427764109404,
+        36.79812389025573
+      ],
+      "evidence": "improved"
+    }
+  ]
+}

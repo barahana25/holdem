@@ -84,9 +84,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'show':
       return { type: 'show' };
     case 'addBot':
-      return m.difficulty === 'easy' || m.difficulty === 'normal' || m.difficulty === 'hard' ? { type: 'addBot', difficulty: m.difficulty } : null;
+      return m.difficulty === 'easy' || m.difficulty === 'normal' || m.difficulty === 'hard' || m.difficulty === 'master' ? { type: 'addBot', difficulty: m.difficulty } : null;
     case 'removeBot':
       return typeof m.index === 'number' && Number.isInteger(m.index) && m.index >= 0 && m.index < 10 ? { type: 'removeBot', index: m.index } : null;
+    case 'kick':
+      return typeof m.memberId === 'string' && /^[0-9a-f]{16}$/.test(m.memberId) ? { type: 'kick', memberId: m.memberId } : null;
     case 'create': {
       const settings = parseSettings(m.settings);
       const password = parsePassword(m.password);
@@ -100,6 +102,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
     case 'start':
       return { type: 'start' };
+    case 'takeSeat':
+      return { type: 'takeSeat' };
     case 'join':
     {
       const password = parsePassword(m.password);

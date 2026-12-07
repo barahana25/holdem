@@ -1,0 +1,700 @@
+{
+  "state": "completed",
+  "runId": "multi10-pipeline-smoke",
+  "pid": 46708,
+  "updatedAt": "2026-12-02T14:14:05.134Z",
+  "minutes": 0.1,
+  "extendMinutes": 0,
+  "blocks": 2,
+  "seed": "pipeline-smoke",
+  "incumbentPath": "public/ai/multi-6max.json.gz",
+  "incumbentSHA256": "ac7681e44c114e0a9f13f1d7291474e8f4a3c82347f969fd103d9f13f23d26f4",
+  "phases": [
+    {
+      "phase": "pilot",
+      "candidate": "data/multi10-pipeline-smoke/multi10-pipeline-smoke/pilot-candidate.json.gz",
+      "candidateSHA256": "4301f067405214aad4c76c431791dcedf855941ec8745da493afb02f7d977f82",
+      "iterations": 8725,
+      "entries": 662,
+      "gate": {
+        "passed": false,
+        "all": {
+          "improvementBB100": 52.38425925925926,
+          "ci95": [
+            -44.696937069152135,
+            149.46545558767065
+          ]
+        },
+        "target": {
+          "improvementBB100": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "noMaterialRegression": false,
+        "regressionMarginBB100": 20,
+        "perCellZ": 3.3,
+        "groups": [
+          {
+            "opponent": "hard",
+            "all": {
+              "mean": 142.22222222222223,
+              "varianceOfMean": 20864.1975308642,
+              "ci": [
+                -140.8888888888889,
+                425.33333333333337
+              ]
+            },
+            "target": {
+              "mean": 0,
+              "varianceOfMean": 0,
+              "ci": [
+                0,
+                0
+              ]
+            },
+            "cells": [
+              {
+                "players": 2,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 3,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 4,
+                "mean": 1300,
+                "varianceOfMean": 1690000,
+                "ci": [
+                  -2990,
+                  5590
+                ]
+              },
+              {
+                "players": 5,
+                "mean": -19.999999999999964,
+                "varianceOfMean": 1.1422705907600251e-27,
+                "ci": [
+                  -20.000000000000075,
+                  -19.999999999999854
+                ]
+              },
+              {
+                "players": 6,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 7,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 8,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 9,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 10,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "opponent": "mixed",
+            "all": {
+              "mean": -13.194444444444445,
+              "varianceOfMean": 81.50077160493827,
+              "ci": [
+                -30.888888888888886,
+                4.499999999999998
+              ]
+            },
+            "target": {
+              "mean": 0,
+              "varianceOfMean": 0,
+              "ci": [
+                0,
+                0
+              ]
+            },
+            "cells": [
+              {
+                "players": 2,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 3,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 4,
+                "mean": -118.75,
+                "varianceOfMean": 6601.5625,
+                "ci": [
+                  -386.875,
+                  149.375
+                ]
+              },
+              {
+                "players": 5,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 6,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 7,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 8,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 9,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 10,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "opponent": "previous",
+            "all": {
+              "mean": 28.125,
+              "varianceOfMean": 1134.3798225308642,
+              "ci": [
+                -37.888888888888886,
+                94.13888888888889
+              ]
+            },
+            "target": {
+              "mean": 0,
+              "varianceOfMean": 0,
+              "ci": [
+                0,
+                0
+              ]
+            },
+            "cells": [
+              {
+                "players": 2,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 3,
+                "mean": -25.00000000000002,
+                "varianceOfMean": 625.000000000001,
+                "ci": [
+                  -107.50000000000009,
+                  57.50000000000005
+                ]
+              },
+              {
+                "players": 4,
+                "mean": 78.125,
+                "varianceOfMean": 6103.515625,
+                "ci": [
+                  -179.6875,
+                  335.9375
+                ]
+              },
+              {
+                "players": 5,
+                "mean": 200,
+                "varianceOfMean": 40000,
+                "ci": [
+                  -460,
+                  860
+                ]
+              },
+              {
+                "players": 6,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 7,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 8,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 9,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "players": 10,
+                "mean": 0,
+                "varianceOfMean": 0,
+                "ci": [
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "reports": [
+        "results/multi10-pipeline-smoke-pilot-incumbent-hard.json",
+        "results/multi10-pipeline-smoke-pilot-candidate-hard.json",
+        "results/multi10-pipeline-smoke-pilot-incumbent-mixed.json",
+        "results/multi10-pipeline-smoke-pilot-candidate-mixed.json",
+        "results/multi10-pipeline-smoke-pilot-incumbent-previous.json",
+        "results/multi10-pipeline-smoke-pilot-candidate-previous.json"
+      ],
+      "comparisons": [
+        {
+          "opponent": "hard",
+          "rows": [
+            {
+              "players": 2,
+              "handsPerVersion": 4,
+              "oldBB100": 1737.5,
+              "newBB100": 1737.5,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 3,
+              "handsPerVersion": 6,
+              "oldBB100": 75,
+              "newBB100": 75,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 4,
+              "handsPerVersion": 8,
+              "oldBB100": -1118.75,
+              "newBB100": 181.25,
+              "improvementBB100": 1300,
+              "pairedCI95": [
+                -1248,
+                3848
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 5,
+              "handsPerVersion": 10,
+              "oldBB100": 1140,
+              "newBB100": 1120,
+              "improvementBB100": -19.999999999999964,
+              "pairedCI95": [
+                -20.000000000000032,
+                -19.999999999999897
+              ],
+              "evidence": "regressed"
+            },
+            {
+              "players": 6,
+              "handsPerVersion": 12,
+              "oldBB100": -912.5,
+              "newBB100": -912.5,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 7,
+              "handsPerVersion": 14,
+              "oldBB100": 180.3571428571429,
+              "newBB100": 180.3571428571429,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 8,
+              "handsPerVersion": 16,
+              "oldBB100": -221.875,
+              "newBB100": -221.875,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 9,
+              "handsPerVersion": 18,
+              "oldBB100": 52.77777777777778,
+              "newBB100": 52.77777777777778,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 10,
+              "handsPerVersion": 20,
+              "oldBB100": 551.25,
+              "newBB100": 551.25,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            }
+          ]
+        },
+        {
+          "opponent": "mixed",
+          "rows": [
+            {
+              "players": 2,
+              "handsPerVersion": 4,
+              "oldBB100": -200,
+              "newBB100": -200,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 3,
+              "handsPerVersion": 6,
+              "oldBB100": -741.6666666666666,
+              "newBB100": -741.6666666666666,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 4,
+              "handsPerVersion": 8,
+              "oldBB100": 103.125,
+              "newBB100": -15.625,
+              "improvementBB100": -118.75,
+              "pairedCI95": [
+                -278,
+                40.5
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 5,
+              "handsPerVersion": 10,
+              "oldBB100": 127.49999999999999,
+              "newBB100": 127.49999999999999,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 6,
+              "handsPerVersion": 12,
+              "oldBB100": 1762.5,
+              "newBB100": 1762.5,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 7,
+              "handsPerVersion": 14,
+              "oldBB100": -716.0714285714286,
+              "newBB100": -716.0714285714286,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 8,
+              "handsPerVersion": 16,
+              "oldBB100": 887.5,
+              "newBB100": 887.5,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 9,
+              "handsPerVersion": 18,
+              "oldBB100": 1815.2777777777778,
+              "newBB100": 1815.2777777777778,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 10,
+              "handsPerVersion": 20,
+              "oldBB100": -82.5,
+              "newBB100": -82.5,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            }
+          ]
+        },
+        {
+          "opponent": "previous",
+          "rows": [
+            {
+              "players": 2,
+              "handsPerVersion": 4,
+              "oldBB100": -150,
+              "newBB100": -150,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 3,
+              "handsPerVersion": 6,
+              "oldBB100": -262.5,
+              "newBB100": -287.5,
+              "improvementBB100": -25.00000000000002,
+              "pairedCI95": [
+                -74.00000000000006,
+                24.00000000000002
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 4,
+              "handsPerVersion": 8,
+              "oldBB100": 1631.25,
+              "newBB100": 1709.375,
+              "improvementBB100": 78.125,
+              "pairedCI95": [
+                -75,
+                231.25
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 5,
+              "handsPerVersion": 10,
+              "oldBB100": 4160,
+              "newBB100": 4360,
+              "improvementBB100": 200,
+              "pairedCI95": [
+                -192,
+                592
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 6,
+              "handsPerVersion": 12,
+              "oldBB100": 977.0833333333334,
+              "newBB100": 977.0833333333334,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 7,
+              "handsPerVersion": 14,
+              "oldBB100": -439.28571428571433,
+              "newBB100": -439.28571428571433,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 8,
+              "handsPerVersion": 16,
+              "oldBB100": 1378.125,
+              "newBB100": 1378.125,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 9,
+              "handsPerVersion": 18,
+              "oldBB100": 1044.4444444444446,
+              "newBB100": 1044.4444444444446,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            },
+            {
+              "players": 10,
+              "handsPerVersion": 20,
+              "oldBB100": -557.5,
+              "newBB100": -557.5,
+              "improvementBB100": 0,
+              "pairedCI95": [
+                0,
+                0
+              ],
+              "evidence": "inconclusive"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "promoted": false,
+  "dryRun": true
+}

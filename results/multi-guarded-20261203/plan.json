@@ -1,0 +1,80 @@
+{
+  "arms": [
+    {
+      "name": "incumbent",
+      "model": "data/multi-research/multi-research-20261203/incumbent.json.gz",
+      "actions": "legacy",
+      "mix": "legacy",
+      "blend": 0.25
+    },
+    {
+      "name": "prior-10",
+      "model": "data/multi-research/multi-research-20261203/prior.json.gz",
+      "actions": "legacy",
+      "mix": "blend",
+      "blend": 0.1
+    },
+    {
+      "name": "prior-25",
+      "model": "data/multi-research/multi-research-20261203/prior.json.gz",
+      "actions": "legacy",
+      "mix": "blend",
+      "blend": 0.25
+    },
+    {
+      "name": "expanded-10",
+      "model": "data/multi-research/multi-research-20261203/expanded.json.gz",
+      "actions": "expanded",
+      "mix": "blend",
+      "blend": 0.1
+    },
+    {
+      "name": "expanded-25",
+      "model": "data/multi-research/multi-research-20261203/expanded.json.gz",
+      "actions": "expanded",
+      "mix": "blend",
+      "blend": 0.25
+    }
+  ],
+  "hashes": {
+    "data/multi-research/multi-research-20261203/incumbent.json.gz": "ac7681e44c114e0a9f13f1d7291474e8f4a3c82347f969fd103d9f13f23d26f4",
+    "data/multi-research/multi-research-20261203/prior.json.gz": "2e7f89ea0a6b7bed7c40264562cf8cb0ffd41100a753f577ec5851ed6cf380a7",
+    "data/multi-research/multi-research-20261203/expanded.json.gz": "b23357f2b2a3ac6050dae6b26e3434c5524ac3446443b8614ad0be6db25d3d92"
+  },
+  "development": {
+    "players": [
+      6,
+      10
+    ],
+    "blocks": 32,
+    "opponents": [
+      "hard",
+      "mixed"
+    ],
+    "seed": "multi-guarded-20261203/dev/<opponent>"
+  },
+  "selection": "Highest equal-cell mean improvement, nonnegative in BOTH opponent families; no training or early stopping",
+  "holdout": {
+    "players": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "blocks": 100,
+    "opponents": [
+      "hard",
+      "mixed",
+      "previous"
+    ],
+    "seed": "multi-guarded-20261203/holdout/<opponent>"
+  },
+  "evGuard": "on for every arm",
+  "gate": "Unchanged promotionGate",
+  "publication": "never automatic"
+}

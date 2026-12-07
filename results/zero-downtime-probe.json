@@ -1,0 +1,15 @@
+{
+  "result": "PASS",
+  "model": "synthetic counter, not poker",
+  "loopbackOnly": true,
+  "oldWorkerTerminated": true,
+  "unexpectedClientCloses": 0,
+  "uniqueCommandsApplied": 101,
+  "duplicateCommandsRetried": 2,
+  "commandsReceivedDuringMigration": 100,
+  "existingRoomAffinity": "A until explicit migration",
+  "newRoomPlacement": "B",
+  "failedImportKeptSource": true,
+  "maxObservedRequestMs": 4.660899999999998,
+  "limitation": "No Cloudflare, browser, durable log, worker crash recovery, authentication, or real poker state tested"
+}

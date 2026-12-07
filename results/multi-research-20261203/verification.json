@@ -1,0 +1,42 @@
+{
+  "state": "verified",
+  "at": "2026-12-02T16:40:17.557Z",
+  "id": "multi-research-20261203",
+  "reports": 32,
+  "totalHands": 45712,
+  "holdoutHands": 32400,
+  "gatePassed": false,
+  "all": {
+    "improvementBB100": -86.7247501469724,
+    "ci95": [
+      -126.35848236424462,
+      -47.09101792970018
+    ]
+  },
+  "target": {
+    "improvementBB100": -105.61177248677257,
+    "ci95": [
+      -152.4394911526245,
+      -58.784053820920626
+    ]
+  },
+  "publishedModelUnchanged": true,
+  "actualModelSHA256": "b23357f2b2a3ac6050dae6b26e3434c5524ac3446443b8614ad0be6db25d3d92",
+  "groups": [
+    {
+      "opponent": "hard",
+      "all": -41.75357142857144,
+      "target": -31.393095238095256
+    },
+    {
+      "opponent": "mixed",
+      "all": -13.504160052910064,
+      "target": -16.813488095238082
+    },
+    {
+      "opponent": "previous",
+      "all": -204.9165189594357,
+      "target": -268.62873412698434
+    }
+  ]
+}

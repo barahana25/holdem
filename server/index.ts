@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { createServer, type IncomingMessage } from 'node:http';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { handAchievements, matchAchievements } from '../src/online/achievements';
 import { ONLINE_PORT, type ServerMessage } from '../src/online/protocol';
@@ -9,12 +9,24 @@ import { RoomPersistence } from './persist';
 import { type Client, Room, type RoomHooks } from './room';
 import { type PublicUser, Store } from './store';
 import { parseClientMessage } from './validate';
+import { loadMultiPolicy } from './multiPolicy';
+
+try {
+  const policy = loadMultiPolicy();
+  console.log(policy ? `[AI] ${policy.players.join('/')}인 학습 전략 ${policy.entries}개, 학습 ${policy.iterations}회 (나머지 인원은 계산 기반)` : '[AI] 다인원 전략표 없음: 최강은 몬테카를로 판단으로 작동');
+} catch (error) {
+  console.warn('[AI] 다인원 전략표를 읽지 못했습니다. 몬테카를로 판단으로 작동합니다.', error);
+}
 
 // 온라인 방 서버 (D-034, D-037: 2~10명): 방 만들기/입장 + 엔진 실행. 사용: npm run dev:server (개발) / npm start (배포, dist도 같이 서빙)
 // 외부 공개용 보호 장치 (D-035): 메시지 크기·속도 제한, 입력 검증, 방 개수 상한, 끊긴 연결 정리
 
 const PORT = Number(process.env.PORT ?? ONLINE_PORT);
-const DIST = join(process.cwd(), 'dist');
+const DIST = resolve(process.env.DIST_DIR ?? join(process.cwd(), 'dist'));
+// Managed workers accept traffic only from their owning gateway. Never expose this key to clients.
+const WORKER_KEY = process.env.HOLDEM_WORKER_KEY;
+const BUILD_ID = process.env.HOLDEM_BUILD_ID ?? 'standalone';
+let draining = false;
 const MAX_ROOMS = 300;
 const MAX_MESSAGE_BYTES = 4 * 1024;
 /** 1초에 이보다 많이 보내면 끊는다 */
@@ -79,6 +91,10 @@ function openRoom(r: Room): void {
 }
 
 const http = createServer((req, res) => {
+  if (WORKER_KEY && req.headers['x-holdem-worker-key'] !== WORKER_KEY) {
+    res.writeHead(403).end();
+    return;
+  }
   if ((req.url ?? '').startsWith('/api/')) {
     void handleApi(req, res, store);
     return;
@@ -120,7 +136,9 @@ const http = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 
-const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES });
+const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES,
+  verifyClient: ({ req }: { req: IncomingMessage }) => !WORKER_KEY || req.headers['x-holdem-worker-key'] === WORKER_KEY,
+});
 const alive = new WeakMap<WebSocket, boolean>();
 const connPerIp = new Map<string, number>();
 
@@ -128,6 +146,9 @@ const connPerIp = new Map<string, number>();
 const lobby = new Set<(m: ServerMessage) => void>();
 let listTimer: ReturnType<typeof setTimeout> | null = null;
 const roomList = () => [...rooms.values()].filter((r) => !r.empty).map((r) => r.summary());
+function reportWorker(): void {
+  if (WORKER_KEY && process.connected) process.send?.({ type: 'workerState', buildId: BUILD_ID, draining, rooms: roomList() });
+}
 /** 방이 자주 바뀌어도 목록은 100ms에 한 번만 보낸다 */
 function broadcastList(): void {
   if (listTimer) return;
@@ -135,13 +156,14 @@ function broadcastList(): void {
     listTimer = null;
     const msg: ServerMessage = { type: 'roomList', rooms: roomList() };
     for (const send of lobby) send(msg);
+    reportWorker();
   }, 100);
 }
 
 wss.on('connection', (ws: WebSocket, req) => {
   const ip = clientIp(req);
   const opened = (connPerIp.get(ip) ?? 0) + 1;
-  if (opened > MAX_CONN_PER_IP) {
+  if (!WORKER_KEY && opened > MAX_CONN_PER_IP) {
     ws.close(1008, 'too many connections');
     return;
   }
@@ -172,7 +194,16 @@ wss.on('connection', (ws: WebSocket, req) => {
   /** 방에 들어갈 때의 이름: 로그인했으면 계정 이름, 손님이 계정 이름을 쓰면 '(손님)'을 붙인다 */
   const newClient = (name: string): Client => ({
     name: user ? user.name : store.profile(name) ? `${name.slice(0, 12)}(손님)` : name,
-    send,
+    send: (message) => {
+      send(message);
+      if (message.type === 'kicked' && room?.id === message.roomId) {
+        room = null;
+        client = null;
+        wantsList = true;
+        lobby.add(send);
+        send({ type: 'roomList', rooms: roomList() });
+      }
+    },
     userId: user?.id ?? null,
     ip,
   });
@@ -193,7 +224,9 @@ wss.on('connection', (ws: WebSocket, req) => {
       windowStart = now;
       count = 0;
     }
-    if (++count > MAX_MESSAGES_PER_SEC) {
+    // Managed traffic is already limited at the stable gateway. A second, offset
+    // one-second window here could disconnect legitimate traffic at a deploy/entry boundary.
+    if (++count > MAX_MESSAGES_PER_SEC && !WORKER_KEY) {
       ws.close(1008, 'too many messages');
       return;
     }
@@ -229,6 +262,9 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'removeBot':
         if (room && client) room.removeBot(client, msg.index);
         break;
+      case 'kick':
+        if (room && client) room.kick(client, msg.memberId);
+        break;
       case 'rooms':
         wantsList = true;
         if (!room) {
@@ -237,9 +273,14 @@ wss.on('connection', (ws: WebSocket, req) => {
         }
         break;
       case 'create': {
+        // The gateway reserves globally unique five-character room IDs before routing a create.
+        const assigned = WORKER_KEY ? req.headers['x-holdem-room-id'] : undefined;
+        if (WORKER_KEY && (typeof assigned !== 'string' || !/^[A-Z0-9]{5}$/.test(assigned) || rooms.has(assigned))) {
+          return send({ type: 'error', message: '방 생성 요청을 다시 시도하세요' });
+        }
         leave();
         if (rooms.size >= MAX_ROOMS) return send({ type: 'error', message: '서버에 방이 너무 많습니다. 잠시 뒤 다시 시도하세요' });
-        let id = newRoomId();
+        let id = typeof assigned === 'string' ? assigned : newRoomId();
         while (rooms.has(id)) id = newRoomId();
         const r = new Room(id, msg.settings, undefined, undefined, msg.title, msg.password);
         openRoom(r);
@@ -265,6 +306,9 @@ wss.on('connection', (ws: WebSocket, req) => {
         break;
       case 'start':
         if (room && client) room.start(client);
+        break;
+      case 'takeSeat':
+        if (room && client) room.takeSeat(client);
         break;
       case 'donate':
         if (room && client) room.donate(client, msg.seat, msg.amount);
@@ -313,7 +357,27 @@ for (const snap of persistence.load()) {
 }
 if (rooms.size) console.log(`방 ${rooms.size}개 복구 (${persistence.file})`);
 
-http.listen(PORT, HOST, () => console.log(`Hold'em 서버: http://localhost:${PORT}  (WebSocket 같은 포트, dist ${existsSync(DIST) ? '서빙' : '없음'})`));
+http.listen(PORT, HOST, () => {
+  const address = http.address();
+  const port = typeof address === 'object' && address ? address.port : PORT;
+  console.log(`Hold'em 서버: http://localhost:${port} (build=${BUILD_ID})`);
+  if (WORKER_KEY && process.connected) process.send?.({ type: 'workerReady', port, buildId: BUILD_ID, protocol: 1, rooms: roomList() });
+});
+if (WORKER_KEY) {
+  process.on('message', (message: unknown) => {
+    const command = message as { type?: string };
+    if (command?.type === 'drain') { draining = true; reportWorker(); }
+    if (command?.type === 'activate') { draining = false; reportWorker(); }
+    if (command?.type === 'shutdown') { persistence.flush(); process.exit(0); }
+    // The gateway can retire only an empty worker. Existing rooms are never killed by a deploy.
+    if (command?.type === 'retire' && rooms.size === 0 && wss.clients.size === 0) {
+      persistence.flush();
+      http.close(() => process.exit(0));
+    }
+  });
+  // A gateway crash is not a planned deploy; save state and release orphaned workers.
+  process.on('disconnect', () => { persistence.flush(); process.exit(1); });
+}
 
 // 배포 플랫폼의 종료 신호에 깔끔하게 내려간다
 for (const sig of ['SIGTERM', 'SIGINT'] as const)

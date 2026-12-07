@@ -6,6 +6,7 @@ import { DIFFICULTY, type DifficultyParams } from './difficulty';
 import { clamp, evCall, evRaise, gaussian, sampleIndex, softmax } from './math';
 import { equityVsRanges, estimateRangeTop, handPercentile } from './range';
 import type { Difficulty } from './types';
+import { createMultiMaster } from './multiMaster';
 
 // 다인원 후보 행동·기대값 (D-037, D-040). 다인원 코치와 온라인 빈자리 AI 봇이 같은 모델을 쓴다.
 //  - 베팅이 통과할 확률 = 상대별 폴드 확률의 곱
@@ -105,6 +106,7 @@ export function multiEquity(view: MView, samples: number, rng: Rng, useRange: bo
 
 /** 온라인 빈자리 AI 봇 (D-040): 난이도별 승률 정확도·온도·블러핑 빈도는 1대1 AI의 파라미터를 그대로 쓴다 */
 export function createMultiAI(difficulty: Difficulty, seed: string) {
+  if (difficulty === 'master') return createMultiMaster(seed);
   const P = DIFFICULTY[difficulty];
   const rng: Rng = createRng(deriveSeed(seed, 'multi-ai', difficulty));
   // 다인원은 평가가 무거우므로 시행 수를 줄인다

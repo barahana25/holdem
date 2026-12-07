@@ -8,10 +8,12 @@
 - AI 코치: 결정별 판정(탁월 ~ 블런더)·정확도·약점 리포트·안내 복기
 - 온라인 2~10명: 서버가 덱을 쥐고 각자 자기 카드만 받음, 사이드 팟, 토너먼트(한 명이 남을 때까지)
 - 공개 방 목록, 숫자 4자리 비밀번호 방, 관전, 재접속(60초), 서버 재시작 복구, 채팅·말풍선·칩 선물, AI 봇
+- 방장 강퇴: 대기실·게임 중 참가자 관리, 관전자·연결이 끊긴 참가자·AI도 퇴장 처리
+- **2~10인 최강 AI**: 다인원 자기대전 학습 전략 + 여러 상대의 콜·폴드와 사이드 팟을 고려하는 몬테카를로 판단. 새 학습표는 별도 평가를 통과한 경우에만 적용합니다.
 - 계정(선택)·전적·다인원 Elo 랭킹·업적, 핸드 공유 링크
 - 게임다운 화면: 테이블 중심 레이아웃(보조 패널은 여닫는 서랍), SVG 아바타·차례 시간 고리, 승리·올인 연출, 빠른 참가 로비, 배경 음악(선택)
 
-설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md)
+설계 문서: [docs/architecture.md](docs/architecture.md), [docs/design-decisions.md](docs/design-decisions.md) · 결과보고서·발표자료: 이 폴더의 `레벨 3_결과보고서_*`, `발표자료_*` (원고 `docs/report/`, hwp·pdf는 `보고서_hwp_pdf_만들기.bat`)
 
 ## 실행
 
@@ -27,6 +29,39 @@ npm run bench      # 벤치마크 → results/*.csv
 npx tsx scripts/arena.ts 2000 master   # 최강 vs 어려움·보통 → results/arena-master.csv
 ```
 
+## 최대 10인 최강 AI
+
+`npm run dev` 실행 → **온라인** → 방 만들기 → 최대 인원을 **2~10명**으로 설정 → 빈자리 AI에서 **최강** 선택 → 추가. 혼자서 최강 봇 9명과 대전하거나 친구와 봇을 섞을 수 있습니다. 기존 컴퓨터 1대1의 헤즈업 전략표는 그대로 사용합니다.
+
+서버는 검증을 통과한 `public/ai/multi-10max.json.gz`를 우선 읽고, 없으면 기존 `multi-6max.json.gz`를 읽습니다. 학습표가 지원하지 않는 인원이나 상황은 몬테카를로 판단으로 작동합니다. 후보 학습만으로 배포 모델이 바뀌지는 않습니다. 새 모델이 채택된 뒤 서버를 재시작하면 적용됩니다.
+
+현재 기본 버전은 **v2**입니다. 상대의 첫 레이즈라도 앞선 레이즈를 다시 올렸다면 3벳·4벳으로 구분해 패 범위를 추정합니다. 이전 버전과 같은 카드·좌석 조건으로 비교한 결과 및 기본에서 제외한 실험 기능은 [다인원 AI 문서](docs/multi-ai.md#2차-개선-v2)에 기록했습니다.
+
+```bash
+npm run train:multi -- 60 multi-10max-v3      # 후보와 체크포인트만 저장 (새 경로의 첫 학습)
+npm run train:multi -- 240 multi-10max-v3 --resume # 4시간 추가 학습
+npm run pilot:multi -- --resume --run-id=my-pilot # 1시간 학습 → 평가 → 통과할 때만 채택·4시간 연장
+npm run arena:multi -- --blocks=1000 --players=all --opponents=hard --seed=validation-v1
+```
+
+평가는 같은 카드 배분에서 자리를 바꾸어 대전하고, 인원별 칩 수익(BB/100)·95% 신뢰구간·판단 시간·학습 전략 사용 비율을 `results/multi-*.json`에 기록합니다. **‘최강’은 앱의 난이도 이름이며, 프로급 성능이나 GTO를 보장하지 않습니다.** 구현 범위·학습 및 평가 결과는 [다인원 AI 문서](docs/multi-ai.md)를 참고하세요.
+
+## 관전과 이름 설정
+
+관전을 허용한 방은 플레이어 정원이 꽉 차도 **관전하기**로 입장할 수 있습니다. 관전자는 정원에 포함되지 않고 비공개 카드를 볼 수 없습니다. 빈자리가 생기면 **빈자리로 참가하기**를 선택하며, 게임이 진행 중이면 다음 게임부터 참가합니다. 비밀번호 방의 관전에도 비밀번호가 필요합니다.
+
+온라인 로비에서 **게임 닉네임**을 입력하면 가입 없이 참가할 수 있습니다. 계정 로그인·회원가입은 아래의 별도 영역에서 선택합니다. 로그인하면 계정 이름이 게임에 표시됩니다. 계정 입력란에는 고정 라벨·입력 조건·비밀번호 보기/숨기기·키보드 포커스 표시를 제공합니다.
+
+## 방장 강퇴
+
+대기실 또는 게임 화면에서 **👑 참가자 관리 → 대상의 강퇴 → 강퇴하기**를 누릅니다. 방장에게만 관리 메뉴가 표시되며, 서버에서도 권한과 대상을 다시 확인합니다. 본인은 강퇴할 수 없습니다.
+
+강퇴된 사람은 안내와 함께 로비로 이동합니다. 진행 중이면 기존 퇴장 규칙으로 처리하고 남은 사람들의 게임을 이어갑니다. 재접속 토큰과 예약 행동을 지우므로 새로고침·자동 재연결로 이전 자리가 복구되지 않습니다. 강퇴는 현재 방에서 내보내는 기능으로, 사용자가 직접 다시 입장하는 것은 허용합니다.
+
+참가자 식별에는 공개 ID를 사용해 동명이인이나 목록 순서 변경으로 다른 사람을 강퇴하지 않도록 했습니다. 재접속용 비밀 토큰은 다른 참가자에게 공개하지 않습니다. 기존 저장 방도 복구 시 ID를 자동으로 부여합니다.
+
+검증: 전체 266개 테스트·빌드 통과. 별도 로컬 서버에서 `npx tsx scripts/kick-smoke.ts 5316`으로 권한 검사·로비 복귀·토큰 무효화·재입장·게임 중 강퇴 및 종료를 확인했습니다.
+
 ## 외부 공개 (Cloudflare 빠른 터널)
 
 ```bash
@@ -35,9 +70,9 @@ npm run share
 
 Windows에서는 `홀덤서버_켜기.bat`을 더블클릭해도 됩니다(처음이면 `npm install`부터).
 
-빌드 → 서버(5300, `dist` 정적 파일 + WebSocket 한 프로세스) → Cloudflare 빠른 터널 순서로 실행하고 `https://xxxx.trycloudflare.com` 주소를 출력합니다. 주소는 실행할 때마다 바뀌며 `data/share-url.txt`에도 남습니다. PC가 켜져 있는 동안 누구나 접속해 온라인 대전까지 할 수 있습니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다(Windows: `winget install --id Cloudflare.cloudflared`). 없거나 Node가 낮으면 시작 전에 알려 주고 멈춥니다. 공개 모드의 서버는 127.0.0.1에만 열려 터널로만 들어옵니다.
+5300 게이트웨이와 별도 게임 워커를 시작하거나 이미 실행 중인 게이트웨이에 연결한 뒤 Cloudflare 주소를 출력합니다. 첫 빌드는 `releases/<id>`에 저장하며 서비스 중인 `dist`를 덮어쓰지 않습니다. 주소는 터널을 새로 만들 때 바뀌고 `data/share-url.txt`에 남습니다. [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 설치가 필요합니다. 구 서버가 해당 포트에 실행 중이면 자동 종료하지 않고 최초 이전을 거부합니다.
 
-서버 데이터는 `data/holdem.db`(SQLite, 계정·전적)와 `data/rooms.json`(진행 중인 방 — 서버를 다시 띄우면 게임이 이어집니다). 운영 모드만 로컬에서 확인하려면 `npm run build && npm start` (http://localhost:5200).
+새 운영 데이터는 `data/gateway-live/holdem.db`와 워커별 방 저장 파일에 보관합니다. 구 `data/holdem.db`는 서버가 종료되고 방이 비었을 때 한 번 복사하며 원본을 보존합니다. 이후 업데이트는 `npm run release -- <새-id>` → `npm run deploy -- deploy <새-id> --data=data/gateway-live`로 진행합니다. 기존 방은 원래 워커에서 계속 진행하고 새 방만 새 버전을 사용합니다. 같은 방에서 다음 게임을 시작해도 이전 버전에 남습니다. [무중단 운영 안내](docs/zero-downtime-operations.md)를 참고하세요. `npm start`는 개발·단일 서버용 구 실행 경로입니다.
 
 ## 보안·공정성 Q&A
 

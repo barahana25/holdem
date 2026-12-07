@@ -142,6 +142,11 @@ export interface MView {
   board: Card[];
   stacks: number[];
   bets: number[];
+  /** 공개 정보: 사이드 팟 참가 자격 계산에 필요한 핸드 누적 납입액 */
+  contributed: number[];
+  /** 공개 베팅 상태: 불완전 올인 뒤 재레이즈 권리까지 탐색에서 보존한다. */
+  acted: boolean[];
+  lastRaiseSize: number;
   pot: number;
   folded: boolean[];
   inHand: boolean[];

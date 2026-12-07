@@ -1,0 +1,55 @@
+{
+  "seed": "improve-dev-v1",
+  "blocks": 20,
+  "opponent": "hard",
+  "mode": "learned",
+  "version": "v2",
+  "rolloutSamples": 0,
+  "rolloutWeight": 0.35,
+  "model": {
+    "entries": 23175,
+    "iterations": 170547,
+    "path": "public/ai/multi-6max.json.gz"
+  },
+  "stackBB": 100,
+  "metric": "chip BB/100; 95% normal CI clustered by deal/seat-rotation block",
+  "rows": [
+    {
+      "players": 6,
+      "hands": 120,
+      "bb100": 206.87500000000006,
+      "ci95": [
+        -427.05988540156346,
+        840.8098854015636
+      ],
+      "decisions": 301,
+      "learned": 135,
+      "learnedRate": 0.4485049833887043,
+      "meanDecisionMs": 12.189880066445186,
+      "p95DecisionMs": 30.960000000000036,
+      "seconds": 4.5534463999999994,
+      "blockBB": [
+        14.75,
+        -32.5,
+        -1.6666666666666667,
+        0.6666666666666666,
+        -0.16666666666666666,
+        -3.625,
+        1,
+        1.1666666666666667,
+        1.5833333333333333,
+        -6.333333333333333,
+        35.208333333333336,
+        -0.5,
+        -16.5,
+        11.833333333333334,
+        0,
+        32.666666666666664,
+        1.9583333333333333,
+        1.5,
+        0.5,
+        -0.16666666666666666
+      ]
+    }
+  ]
+}

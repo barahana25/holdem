@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "arms": [
+    {
+      "name": "incumbent",
+      "model": "data/multi-research/multi-research-20261203/incumbent.json.gz",
+      "actions": "legacy",
+      "mix": "legacy"
+    },
+    {
+      "name": "search",
+      "actions": "legacy",
+      "mix": "legacy"
+    },
+    {
+      "name": "expanded-search",
+      "actions": "expanded",
+      "mix": "legacy"
+    },
+    {
+      "name": "prior-legacy",
+      "model": "data/multi-research/multi-research-20261203/prior.json.gz",
+      "actions": "legacy",
+      "mix": "legacy"
+    },
+    {
+      "name": "prior-blend",
+      "model": "data/multi-research/multi-research-20261203/prior.json.gz",
+      "actions": "legacy",
+      "mix": "blend"
+    },
+    {
+      "name": "prior-policy",
+      "model": "data/multi-research/multi-research-20261203/prior.json.gz",
+      "actions": "legacy",
+      "mix": "policy"
+    },
+    {
+      "name": "visits-legacy",
+      "model": "data/multi-research/multi-research-20261203/visits.json.gz",
+      "actions": "legacy",
+      "mix": "legacy",
+      "train": "visits"
+    },
+    {
+      "name": "updates-legacy",
+      "model": "data/multi-research/multi-research-20261203/updates.json.gz",
+      "actions": "legacy",
+      "mix": "legacy",
+      "train": "updates"
+    },
+    {
+      "name": "updates-blend",
+      "model": "data/multi-research/multi-research-20261203/updates.json.gz",
+      "actions": "legacy",
+      "mix": "blend",
+      "train": "updates"
+    },
+    {
+      "name": "updates-policy",
+      "model": "data/multi-research/multi-research-20261203/updates.json.gz",
+      "actions": "legacy",
+      "mix": "policy",
+      "train": "updates"
+    },
+    {
+      "name": "expanded-legacy",
+      "model": "data/multi-research/multi-research-20261203/expanded.json.gz",
+      "actions": "expanded",
+      "mix": "legacy",
+      "train": "expanded"
+    },
+    {
+      "name": "expanded-blend",
+      "model": "data/multi-research/multi-research-20261203/expanded.json.gz",
+      "actions": "expanded",
+      "mix": "blend",
+      "train": "expanded"
+    },
+    {
+      "name": "expanded-policy",
+      "model": "data/multi-research/multi-research-20261203/expanded.json.gz",
+      "actions": "expanded",
+      "mix": "policy",
+      "train": "expanded"
+    }
+  ],
+  "configs": [
+    {
+      "name": "visits",
+      "retention": "visits",
+      "actions": "legacy"
+    },
+    {
+      "name": "updates",
+      "retention": "updates",
+      "actions": "legacy"
+    },
+    {
+      "name": "expanded",
+      "retention": "updates",
+      "actions": "expanded"
+    }
+  ],
+  "minutes": 1,
+  "maxNodes": 750000,
+  "development": {
+    "players": [
+      6,
+      10
+    ],
+    "opponents": [
+      "hard",
+      "mixed"
+    ],
+    "blocks": 32,
+    "seed": "multi-research-20261203/dev/<opponent>"
+  },
+  "selection": "Largest equal-cell mean improvement with nonnegative mean against BOTH development opponent families; development is screening only",
+  "extension": "If the selected arm was newly trained, continue that checkpoint for extend-minutes before fresh holdout",
+  "holdout": {
+    "players": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "opponents": [
+      "hard",
+      "mixed",
+      "previous"
+    ],
+    "blocks": 100,
+    "seed": "multi-research-20261203/holdout/<opponent>"
+  },
+  "gate": "Existing promotionGate unchanged: positive overall/6-10 CI lower bounds; all family target means nonnegative; all 27 wide cell lower bounds >= -20 BB/100",
+  "publication": "Never automatic. Passing produces a reviewable candidate and inference settings; public model and live processes remain untouched."
+}
